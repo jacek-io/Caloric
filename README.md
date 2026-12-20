@@ -32,6 +32,10 @@ Camera capture needs HTTPS (or `localhost`). To try it on a phone, use a tunnel 
 - `src/components/scan-flow.tsx` is the capture → analysing → review state machine.
 - `src/app/globals.css` holds the Warm Neutral UI design tokens (colour, type, radius).
 
+## Artifact prototype
+
+`artifact/` is a static, no-build copy of the app for sharing as a Claude artifact: `index.html`, `styles.css`, `app.js` (view layer) and `lib/`, which is generated from `src/lib` with `node artifact/build-lib.mjs`. It has no server, so the sample recogniser runs in the page.
+
 ## Product notes
 
 - Estimates from a photo are weakest on portion size and invisible ingredients (oil, butter, sauces). The review step is therefore mandatory, and low-confidence items are flagged in text, not only colour.
