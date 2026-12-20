@@ -34,7 +34,7 @@ Camera capture needs HTTPS (or `localhost`). To try it on a phone, use a tunnel 
 
 ## Artifact prototype
 
-`artifact/` is a static, no-build copy of the app for sharing as a Claude artifact: `index.html`, `styles.css`, `app.js` (view layer) and `lib/`, which is generated from `src/lib` with `node artifact/build-lib.mjs`. It has no server, so the sample recogniser runs in the page.
+`artifact/` is a static, no-build copy of the app for sharing as a Claude artifact: `index.html`, `styles.css`, `app.js` (view layer) and `lib/`, which is generated from `src/lib` with `node artifact/build-lib.mjs`. It has no server: `recognise.js` asks Claude to read the photo through the artifact `sample` capability (declared with `images: true`), and falls back to the sample plates where that is unavailable.
 
 ## Product notes
 

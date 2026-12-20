@@ -10,7 +10,7 @@ import {
   sumItems,
   sumMeals,
 } from "./lib/nutrition.js";
-import { analyzePhoto } from "./lib/analyze-stub.js";
+import { recognise } from "./recognise.js";
 import { preparePhoto } from "./lib/image.js";
 
 const STORE_KEY = "calorie-scan:v1"; // same key and shape as the app, so saved meals keep loading
@@ -69,7 +69,8 @@ const state = {
   saveError: false,
   announce: "",
 };
-let analysis = 0; // bumps to cancel an in-flight estimate
+let analysis = 0; // bumps to drop the result of a superseded estimate
+let abort = null; // stops the in-flight request to Claude
 
 const t = () => dictionaries[state.locale];
 const n = (value) => new Intl.NumberFormat(state.locale).format(value);
@@ -325,7 +326,7 @@ function scanView() {
       <button type="button" class="btn btn-secondary btn-block" style="margin-top:24px" data-action="cancel">${esc(d.cancel)}</button>`;
   } else if (p.name === "failed") {
     body = `${photo}
-      <div role="alert">${notice("error", p.offline ? d.failedOffline : d.failedOnline)}</div>
+      <div role="alert">${notice("error", { offline: d.failedOffline, limit: d.failedLimit, signin: d.failedSignIn, photo: d.failedPhoto }[p.reason] ?? d.failedOnline)}</div>
       <div class="stack" style="margin-top:24px">
         <button type="button" class="btn btn-primary" data-action="retry">${esc(d.retry)}</button>
         <button type="button" class="btn btn-secondary" data-action="manual-keep-photo">${esc(d.enterMyself)}</button>
@@ -376,6 +377,7 @@ function render({ focus } = {}) {
 
 function resetScan() {
   analysis++;
+  abort?.abort();
   Object.assign(state, {
     phase: { name: "capture" },
     items: [],
@@ -389,16 +391,18 @@ function resetScan() {
 
 async function analyse(photo) {
   const run = ++analysis;
+  abort?.abort();
+  abort = new AbortController(); // a new controller per request
   state.phase = { name: "analysing", photo };
   render();
   try {
-    const result = await analyzePhoto(photo.upload, state.locale);
+    const result = await recognise(photo.upload, state.locale, abort.signal);
     if (run !== analysis) return;
     state.items = result.items.map((i) => ({ ...i, id: uuid() }));
     state.phase = { name: "review", photo, source: result.source };
-  } catch {
-    if (run !== analysis) return;
-    state.phase = { name: "failed", photo, offline: !navigator.onLine };
+  } catch (error) {
+    if (run !== analysis || error?.reason === "cancelled") return;
+    state.phase = { name: "failed", photo, reason: navigator.onLine ? (error?.reason ?? "generic") : "offline" };
   }
   render();
 }
