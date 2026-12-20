@@ -14,6 +14,7 @@ import {
 } from "@/lib/nutrition";
 import { addMeal } from "@/lib/store";
 import type { AnalyzeResponse, FoodItem } from "@/lib/types";
+import { MacroLine } from "./figures";
 import { useI18n } from "./i18n";
 import { Button, Notice, textLink } from "./ui";
 
@@ -374,9 +375,7 @@ function Review({
               <p className="text-[1.75rem] leading-none font-semibold tracking-[-0.03em] tabular">
                 {n(totals.kcal)} <span className="text-base font-medium tracking-normal">kcal</span>
               </p>
-              <p className="mt-1 text-sm text-muted tabular">
-                {t.scan.macros(totals.protein, totals.carbs, totals.fat)}
-              </p>
+              <MacroLine totals={totals} />
             </div>
             <Button disabled={items.length === 0} onClick={onSave} className="shrink-0">
               {t.scan.log}

@@ -6,6 +6,7 @@ import { isSameLocalDay, sumItems, sumMeals } from "@/lib/nutrition";
 import { addMeal, removeMeal, setGoal, useStore } from "@/lib/store";
 import type { Meal } from "@/lib/types";
 import Link from "next/link";
+import { CalorieRing, MacroCard, WeekSection } from "./figures";
 import { useI18n } from "./i18n";
 import { Button, LinkButton } from "./ui";
 
@@ -22,9 +23,6 @@ export function Today() {
   const now = new Date();
   const meals = store.meals.filter((m) => isSameLocalDay(m.loggedAt, now));
   const totals = sumMeals(meals);
-  const remaining = store.goal - totals.kcal;
-  const over = remaining < 0;
-  const progress = Math.min(100, Math.round((totals.kcal / store.goal) * 100));
 
   return (
     <>
@@ -40,46 +38,12 @@ export function Today() {
           <h2 id="budget-heading" className="sr-only">
             {t.today.budget}
           </h2>
-          <p className="text-[4.5rem] leading-none font-semibold tracking-[-0.04em] tabular">
-            {n(Math.abs(remaining))}
-          </p>
-          <p className="mt-2 text-lg">
-            {over ? t.today.over : t.today.left}
-          </p>
-
-          <div
-            role="progressbar"
-            aria-label={t.today.progressLabel}
-            aria-valuemin={0}
-            aria-valuemax={store.goal}
-            aria-valuenow={Math.min(totals.kcal, store.goal)}
-            aria-valuetext={t.today.progressText(n(totals.kcal), n(store.goal))}
-            className="mt-6 h-2 overflow-hidden rounded-full bg-sunk-2"
-          >
-            <div
-              className="h-full rounded-full bg-ink transition-[width] duration-500 ease-ui"
-              style={{ width: `${progress}%` }}
-            />
-          </div>
-          <p className="mt-2 flex justify-between text-sm text-muted tabular">
+          <CalorieRing eaten={totals.kcal} goal={store.goal} />
+          <p className="mt-3 flex justify-between px-1 text-sm text-muted tabular">
             <span>{t.today.eaten(n(totals.kcal))}</span>
             <span>{t.today.goal(n(store.goal))}</span>
           </p>
-
-          <dl className="mt-6 grid grid-cols-3 divide-x divide-line rounded-card bg-surface text-center">
-            {(
-              [
-                [t.today.protein, totals.protein],
-                [t.today.carbs, totals.carbs],
-                [t.today.fat, totals.fat],
-              ] as const
-            ).map(([label, grams]) => (
-              <div key={label} className="px-2 py-4">
-                <dt className="text-[0.8125rem] font-medium text-muted">{label}</dt>
-                <dd className="mt-0.5 text-lg font-semibold tabular">{grams} g</dd>
-              </div>
-            ))}
-          </dl>
+          <MacroCard totals={totals} />
         </section>
 
         <section aria-labelledby="meals-heading" className="mt-10">
@@ -127,6 +91,8 @@ export function Today() {
             </ul>
           )}
         </section>
+
+        <WeekSection meals={store.meals} goal={store.goal} />
 
         <GoalEditor key={store.goal} goal={store.goal} />
 

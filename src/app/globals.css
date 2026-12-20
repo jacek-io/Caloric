@@ -26,6 +26,16 @@
   --negative-ink: #9e241b;
   --highlight: #ee9a12;
 
+  /* Data colours. Proposal beyond Warm Neutral UI (which keeps colour for status only): colour still
+     means one thing each, and never carries text. Checked for colour-blind separation; carbs and fat
+     are under 3:1 on white, so they always sit next to a written label and value. */
+  --energy: #f47230;
+  --energy-soft: #f9b693; /* de-emphasised bars: days that are not selected */
+  --energy-track: #fde0d0; /* lighter step of the same hue, so the meter reads as one object */
+  --protein: #257de0;
+  --carbs: #d28e05;
+  --fat: #00b894;
+
   --r-sq: 16px;
   --r-field: 18px;
   --r-card: 24px;
@@ -50,6 +60,12 @@
   --color-warning-ink: var(--warning-ink);
   --color-negative: var(--negative);
   --color-negative-ink: var(--negative-ink);
+  --color-energy: var(--energy);
+  --color-energy-soft: var(--energy-soft);
+  --color-energy-track: var(--energy-track);
+  --color-protein: var(--protein);
+  --color-carbs: var(--carbs);
+  --color-fat: var(--fat);
 
   --font-sans: var(--font-body), ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
 

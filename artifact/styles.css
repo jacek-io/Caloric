@@ -144,7 +144,7 @@ main { flex: 1; }
 .seg-carbs { background: var(--carbs); }
 .seg-fat { background: var(--fat); }
 .swatch { display: inline-block; width: 10px; height: 10px; margin-right: 6px; border-radius: 3px; }
-.macros { display: grid; grid-template-columns: repeat(3, 1fr); margin-top: 4px; }
+.macros { display: flex; justify-content: space-between; gap: 8px; margin-top: 4px; } /* natural widths: "Węglowodany" is wider than a third */
 .macros > div { padding: 12px 4px; }
 .macros dt { font-size: 13px; font-weight: 500; color: var(--ink-2); white-space: nowrap; }
 .macros dd { margin-top: 2px; font-size: 18px; font-weight: 600; }
