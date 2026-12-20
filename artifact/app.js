@@ -17,6 +17,11 @@ const STORE_KEY = "calorie-scan:v1"; // same key and shape as the app, so saved 
 const LOCALE_KEY = "calorie-scan:lang";
 const GOAL_MIN = 800;
 const GOAL_MAX = 6000;
+const THEME_KEY = "calorie-scan:theme";
+const THEMES = ["system", "light", "dark"];
+const FACTORS = [0.5, 1, 1.5, 2]; // portion chips, relative to the estimate
+const FACTOR_LABELS = ["½×", "1×", "1½×", "2×"];
+const SPREAD = 0.3; // how far a flagged, unchecked food may be off; shown as a range, not a point
 
 const app = document.getElementById("app");
 const hot = window.claude?.hot;
@@ -53,15 +58,57 @@ function pickLocale() {
   return preferred.find(isLocale) ?? "en";
 }
 
+function pickTheme() {
+  try {
+    const saved = localStorage.getItem(THEME_KEY);
+    if (THEMES.includes(saved)) return saved;
+  } catch {
+    /* follow the device */
+  }
+  return "system";
+}
+/** "system" leaves the choice to the stylesheet's media query; an explicit theme overrides it. */
+function applyTheme() {
+  if (state.theme === "system") delete document.documentElement.dataset.theme;
+  else document.documentElement.dataset.theme = state.theme;
+}
+
+/* ---------- days ---------- */
+
+const dayKey = (date) => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
+const parseDay = (key) => {
+  const [y, m, d] = key.split("-").map(Number);
+  return new Date(y, m - 1, d);
+};
+const longDate = (date) => date.toLocaleDateString(state.locale, { weekday: "long", day: "numeric", month: "long" });
+/** Timestamp for a meal logged on a day: now for today, midday for a day being filled in afterwards. */
+function stampFor(key) {
+  if (!key) return new Date().toISOString();
+  const date = parseDay(key);
+  date.setHours(12);
+  return date.toISOString();
+}
+const dayHash = (key) => (key ? `#day-${key}` : "#today");
+
+/** Macro targets follow the goal: 20% of energy from protein, 50% carbs, 30% fat (4, 4 and 9 kcal per g). */
+const macroTargets = (goal) => ({
+  protein: Math.round((goal * 0.2) / 4),
+  carbs: Math.round((goal * 0.5) / 4),
+  fat: Math.round((goal * 0.3) / 9),
+});
+
 /* ---------- state ---------- */
 
 const state = {
   locale: pickLocale(),
-  view: location.hash === "#scan" ? "scan" : "today",
+  theme: pickTheme(),
+  view: "today", // today | scan | settings
+  day: null, // "YYYY-MM-DD" when a past day is open, null for today
+  scanDay: null, // the day the meal in the scan flow will be logged on
+  editing: null, // id of the logged meal open in the review screen
   phase: { name: "capture" }, // capture | analysing | failed | review
   items: [],
-  undo: null,
-  weekDay: 6, // selected column in the 7-day chart; 6 is today
+  undo: null, // { type: "removed", meal } | { type: "logged", id }
   goalDraft: null,
   goalMsg: null, // { error?: string, saved?: true }
   addOpen: false,
@@ -91,6 +138,7 @@ const ICONS = {
   plus: icon('<path d="M5 12h14M12 5v14"/>', 2.5),
   cutlery: icon('<path d="M7 3v8a2 2 0 004 0V3M9 11v10M17 3c-2 2-2.5 5-2.5 8H17v10"/>'),
   caution: icon('<path d="M12 3l9.5 17h-19L12 3zM12 10v4M12 17.5v.01"/>'),
+  settings: icon('<path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="2.5"/><circle cx="8" cy="17" r="2.5"/>'),
   error: icon('<path d="M12 3a9 9 0 100 18 9 9 0 000-18zM12 8v5M12 16.5v.01"/>'),
 };
 
@@ -102,171 +150,260 @@ const notice = (tone, title, body = "") =>
 const RING_R = 92;
 const RING_C = 2 * Math.PI * RING_R;
 
-/** Calorie ring: eaten against the goal. The number in the middle is the headline; the ring is the meter. */
-function ring(eaten, goal, remaining) {
+/** Calorie ring. Arc and number say the same thing: how much is eaten. Past the goal, a second lap starts in a darker step. */
+function ring(eaten, goal) {
   const d = t().today;
   const share = Math.min(1, eaten / goal);
+  const over = eaten > goal ? Math.min(1, (eaten - goal) / goal) : 0;
+  const arc = (cls, part) =>
+    `<circle class="${cls}" cx="104" cy="104" r="${RING_R}" stroke-dasharray="${RING_C}" stroke-dashoffset="${RING_C * (1 - part)}" transform="rotate(-90 104 104)"/>`;
   return `<div class="card ring-card">
     <div class="ring" role="progressbar" aria-label="${esc(d.progressLabel)}" aria-valuemin="0" aria-valuemax="${goal}"
       aria-valuenow="${Math.min(eaten, goal)}" aria-valuetext="${esc(d.progressText(n(eaten), n(goal)))}">
       <svg viewBox="0 0 208 208" aria-hidden="true">
         <circle class="ring-track" cx="104" cy="104" r="${RING_R}"/>
-        ${share > 0 ? `<circle class="ring-fill" cx="104" cy="104" r="${RING_R}" stroke-dasharray="${RING_C}" stroke-dashoffset="${RING_C * (1 - share)}" transform="rotate(-90 104 104)"/>` : ""}
+        ${share > 0 ? arc("ring-fill", share) : ""}${over > 0 ? arc("ring-over", over) : ""}
       </svg>
       <div class="ring-center">
-        <p class="hero-number tabular">${n(Math.abs(remaining))}</p>
-        <p class="hero-label">${esc(remaining < 0 ? d.over : d.left)}</p>
+        <p class="hero-number tabular">${n(eaten)}</p>
+        <p class="hero-label tabular">${esc(d.ofGoal(n(goal)))}</p>
       </div>
     </div>
+    <p class="progress-legend tabular">${esc(eaten > goal ? d.overLine(n(eaten - goal)) : d.leftLine(n(goal - eaten)))}</p>
   </div>`;
 }
 
-/** Macros: one bar split by share of energy (4 kcal per g of protein and carbs, 9 per g of fat), with a legend that carries the grams. */
-function macroCard(totals) {
+/** Macros against targets, so the grams have a reference. Each meter is labelled; colour is never the only cue. */
+function macroCard(totals, goal) {
   const d = t().today;
-  const parts = [
-    { key: "protein", label: d.protein, grams: totals.protein, kcal: totals.protein * 4 },
-    { key: "carbs", label: d.carbs, grams: totals.carbs, kcal: totals.carbs * 4 },
-    { key: "fat", label: d.fat, grams: totals.fat, kcal: totals.fat * 9 },
-  ];
-  const sum = parts.reduce((a, p) => a + p.kcal, 0);
-  const pct = (p) => Math.round((p.kcal / sum) * 100);
-  const bar = sum
-    ? parts
-        .filter((p) => p.kcal > 0)
-        .map((p) => `<span class="seg seg-${p.key}" style="flex-grow:${p.kcal}" title="${esc(`${p.label}: ${p.grams} g, ${pct(p)}%`)}"></span>`)
-        .join("")
-    : "";
-  return `<div class="card macro-card">
-    <div class="segbar" aria-hidden="true">${bar}</div>
-    <dl class="macros">${parts
-      .map(
-        (p) => `<div><dt><span class="swatch seg-${p.key}" aria-hidden="true"></span>${esc(p.label)}</dt>
-          <dd class="tabular">${p.grams} g${sum ? `<span class="sr-only">, ${pct(p)}%</span>` : ""}</dd></div>`,
-      )
-      .join("")}</dl>
-  </div>`;
+  const targets = macroTargets(goal);
+  return `<div class="card macro-card"><dl class="macros">${["protein", "carbs", "fat"]
+    .map(
+      (key) => `<div><dt>${esc(d[key])}</dt>
+        <dd class="tabular" aria-label="${esc(d.macroOf(totals[key], targets[key]))}">${totals[key]} <span>/ ${targets[key]} g</span>
+          <span class="meter seg-${key}" aria-hidden="true"><i style="width:${Math.min(100, (totals[key] / targets[key]) * 100)}%"></i></span></dd></div>`,
+    )
+    .join("")}</dl></div>`;
 }
 
-/** Last 7 days against the goal. Tapping a day shows its value in the readout, which stands in for a hover tooltip on touch. */
+/** Last 7 days. The target is a band (goal ±10%), not a ceiling. Every bar links to its day. */
 function weekSection(store) {
   const d = t().today;
   const today = new Date();
+  const viewed = state.day ?? dayKey(today);
   const days = Array.from({ length: 7 }, (_, i) => {
     const date = new Date(today.getFullYear(), today.getMonth(), today.getDate() - (6 - i));
     const meals = store.meals.filter((m) => isSameLocalDay(m.loggedAt, date));
-    return { date, logged: meals.length > 0, kcal: sumMeals(meals).kcal };
+    return { date, key: dayKey(date), logged: meals.length > 0, kcal: sumMeals(meals).kcal };
   });
-  const logged = days.filter((day) => day.logged);
   const heading = `<h2 id="week-h" class="t-section">${esc(d.weekHeading)}</h2>`;
-  if (!logged.length)
+  if (!days.some((day) => day.logged))
     return `<section class="section" aria-labelledby="week-h">${heading}
       <div class="card empty"><p class="small muted">${esc(d.weekEmpty)}</p></div></section>`;
 
-  const top = Math.max(store.goal * 1.15, ...days.map((day) => day.kcal));
-  const long = (date) => date.toLocaleDateString(state.locale, { weekday: "long", day: "numeric", month: "long" });
-  const selected = days[state.weekDay];
-  const average = Math.round(logged.reduce((a, day) => a + day.kcal, 0) / logged.length);
-  const within = logged.filter((day) => day.kcal <= store.goal).length;
+  const PLOT = 120; // px of bar height at the top of the scale
+  const lo = Math.round(store.goal * 0.9);
+  const hi = Math.round(store.goal * 1.1);
+  const top = Math.max(hi * 1.05, ...days.map((day) => day.kcal));
+  // Today is still filling up, so the stats only count days that are over.
+  const full = days.slice(0, 6).filter((day) => day.logged);
+  const average = full.length ? Math.round(full.reduce((a, day) => a + day.kcal, 0) / full.length) : 0;
+  const onTarget = full.filter((day) => day.kcal >= lo && day.kcal <= hi).length;
 
   const columns = days
     .map((day, i) => {
-      const label = day.logged ? d.weekDay(long(day.date), n(day.kcal)) : d.weekNoMeals(long(day.date));
-      return `<button type="button" class="col" data-action="week-day" data-index="${i}" data-key="week-${i}" aria-pressed="${i === state.weekDay}" aria-label="${esc(label)}" title="${esc(label)}">
-        <span class="col-plot"><span class="col-bar ${day.logged ? "" : "is-empty"}" style="height:${day.logged ? Math.max(4, (day.kcal / top) * 100) : 0}%"></span></span>
+      const label = day.logged ? d.weekDayLink(longDate(day.date), n(day.kcal)) : d.weekNoMealsLink(longDate(day.date));
+      return `<a class="col" href="${i === 6 ? "#today" : `#day-${day.key}`}" data-key="week-${i}" ${day.key === viewed ? 'aria-current="date"' : ""} aria-label="${esc(label)}" title="${esc(label)}">
+        <span class="col-plot">${
+          day.logged
+            ? `<span class="col-value tabular">${n(day.kcal)}</span><span class="col-bar" style="height:${Math.max(4, (day.kcal / top) * PLOT)}px"></span>`
+            : `<span class="col-bar is-empty"></span>`
+        }</span>
         <span class="col-day">${esc(i === 6 ? d.heading : day.date.toLocaleDateString(state.locale, { weekday: "short" }))}</span>
-      </button>`;
+      </a>`;
     })
     .join("");
 
   return `<section class="section" aria-labelledby="week-h">${heading}
     <div class="card week-card">
-      <div class="week-head">
-        <p class="week-readout" aria-live="polite"><strong class="tabular">${selected.logged ? `${n(selected.kcal)} kcal` : esc(d.noMeals)}</strong>
-          <span class="small muted">${esc(long(selected.date))}</span></p>
-        <p class="goal-key tabular"><span aria-hidden="true"></span>${esc(d.goal(n(store.goal)))}</p>
-      </div>
+      <p class="goal-key tabular"><span aria-hidden="true"></span>${esc(d.weekTarget(n(lo), n(hi)))}</p>
       <div class="week-chart">
-        <div class="goal-line" aria-hidden="true" style="--at:${(store.goal / top) * 100}"></div>
+        <div class="band" aria-hidden="true" style="bottom:${28 + (lo / top) * PLOT}px;height:${((hi - lo) / top) * PLOT}px"></div>
         ${columns}
       </div>
-      <dl class="week-stats">
-        <div><dt>${esc(d.weekAvg)}</dt><dd class="tabular">${n(average)} kcal</dd></div>
-        <div><dt>${esc(d.weekWithin)}</dt><dd class="tabular">${esc(d.weekOf(within, logged.length))}</dd></div>
-      </dl>
+      ${
+        full.length
+          ? `<dl class="week-stats">
+        <div><dt>${esc(d.weekAvgFull)}</dt><dd class="tabular">${n(average)} kcal</dd></div>
+        <div><dt>${esc(d.weekOnTarget)}</dt><dd class="tabular">${esc(d.weekOf(onTarget, full.length))}</dd></div>
+      </dl>`
+          : `<p class="week-soon small muted">${esc(d.weekSoon)}</p>`
+      }
     </div></section>`;
 }
 
-/* ---------- Today ---------- */
+/* ---------- Today, or any past day ---------- */
+
+const thumbHTML = (src) =>
+  src?.startsWith("data:image/")
+    ? `<img class="thumb" src="${esc(src)}" alt="">`
+    : `<div class="thumb thumb-empty" aria-hidden="true">${ICONS.cutlery}</div>`;
+const mealNames = (meal) => meal.items.map((i) => i.name).join(", ");
+
+/** Meals worth offering again: one per distinct set of foods, most often logged first, minus what is already on this day. */
+function recentMeals(store, date) {
+  const signature = (meal) => meal.items.map((i) => i.name.trim().toLowerCase()).sort().join("|");
+  const onDay = new Set(store.meals.filter((m) => isSameLocalDay(m.loggedAt, date)).map(signature));
+  const groups = new Map();
+  for (const meal of store.meals) {
+    if (!meal.items.length) continue;
+    const key = signature(meal);
+    if (onDay.has(key)) continue;
+    const group = groups.get(key);
+    if (!group) groups.set(key, { meal, count: 1 });
+    else {
+      group.count++;
+      if (meal.loggedAt > group.meal.loggedAt) group.meal = meal;
+    }
+  }
+  return [...groups.values()]
+    .sort((a, b) => b.count - a.count || (a.meal.loggedAt < b.meal.loggedAt ? 1 : -1))
+    .slice(0, 3)
+    .map((group) => group.meal);
+}
+
+function recentList(meals) {
+  const d = t().today;
+  return `<ul class="list">${meals
+    .map((meal) => {
+      const names = mealNames(meal);
+      const kcal = n(sumItems(meal.items).kcal);
+      return `<li class="card meal"><button type="button" class="meal-open" data-action="relog" data-id="${esc(meal.id)}" data-key="relog-${esc(meal.id)}" aria-label="${esc(d.againItem(names, kcal))}">
+        ${thumbHTML(meal.thumbnail)}
+        <span class="meal-body"><span class="meal-name" style="display:block">${esc(names)}</span><span class="small muted tabular">${kcal} kcal</span></span>
+        <span class="add" aria-hidden="true">${ICONS.plus}</span>
+      </button></li>`;
+    })
+    .join("")}</ul>`;
+}
+
+/** A photo estimate that is running, or waiting to be checked, while the person is on another screen. */
+function pendingCard() {
+  const d = t().today;
+  const p = state.phase;
+  if (state.editing || p.name === "capture" || (p.name === "review" && p.source === "manual")) return "";
+  const title = { analysing: d.pendingRunning, failed: d.pendingFailed, review: d.pendingReady }[p.name];
+  return `<a class="card pending ${p.name === "analysing" ? "is-running" : ""}" href="#scan" data-key="pending">
+    ${thumbHTML(p.photo?.thumbnail)}<strong>${esc(title)}</strong><span class="go">${esc(d.pendingOpen)}</span></a>`;
+}
 
 function todayView() {
   const d = t().today;
   const store = readStore();
-  const now = new Date();
-  const meals = store.meals.filter((m) => isSameLocalDay(m.loggedAt, now));
+  const date = state.day ? parseDay(state.day) : new Date();
+  const past = Boolean(state.day);
+  const meals = store.meals.filter((m) => isSameLocalDay(m.loggedAt, date));
   const totals = sumMeals(meals);
-  const remaining = store.goal - totals.kcal;
-  const goalDraft = state.goalDraft ?? String(store.goal);
-  const msg = state.goalMsg;
+  const firstRun = !past && store.meals.length === 0 && !state.undo;
+  const recent = firstRun ? [] : recentMeals(store, date);
 
   const mealCards = meals
     .map((meal) => {
       const time = new Date(meal.loggedAt).toLocaleTimeString(state.locale, { hour: "numeric", minute: "2-digit" });
-      const names = meal.items.map((i) => i.name).join(", ");
-      const thumb = meal.thumbnail?.startsWith("data:image/")
-        ? `<img class="thumb" src="${esc(meal.thumbnail)}" alt="">`
-        : `<div class="thumb thumb-empty" aria-hidden="true">${ICONS.cutlery}</div>`;
-      return `<li class="card meal">${thumb}
-        <div class="meal-body">
-          <p class="small muted">${esc(time)}</p>
-          <p class="meal-name">${esc(names)}</p>
-          <p class="small muted tabular">${n(sumItems(meal.items).kcal)} kcal</p>
-        </div>
+      const names = mealNames(meal);
+      return `<li class="card meal">
+        <button type="button" class="meal-open" data-action="edit-meal" data-id="${esc(meal.id)}" data-key="edit-${esc(meal.id)}" aria-label="${esc(d.editMeal(time, names))}">
+          ${thumbHTML(meal.thumbnail)}
+          <span class="meal-body">
+            <span class="small muted" style="display:block">${esc(time)}</span>
+            <span class="meal-name" style="display:block">${esc(names)}</span>
+            <span class="small muted tabular">${n(sumItems(meal.items).kcal)} kcal</span>
+          </span>
+        </button>
         <button type="button" class="icon-btn" data-action="remove-meal" data-id="${esc(meal.id)}" data-key="rm-${esc(meal.id)}" aria-label="${esc(d.removeMeal(time, names))}">${ICONS.close}</button>
       </li>`;
     })
     .join("");
 
-  return `
-    <header><p class="date">${esc(now.toLocaleDateString(state.locale, { weekday: "long", day: "numeric", month: "long" }))}</p></header>
-    <main id="main" class="today-main">
-      <h1 class="sr-only" tabindex="-1">${esc(d.heading)}</h1>
-      <section aria-labelledby="budget-h">
-        <h2 id="budget-h" class="sr-only">${esc(d.budget)}</h2>
-        ${ring(totals.kcal, store.goal, remaining)}
-        <p class="progress-legend tabular"><span>${esc(d.eaten(n(totals.kcal)))}</span><span>${esc(d.goal(n(store.goal)))}</span></p>
-        ${macroCard(totals)}
+  const toast = `<div aria-live="polite">${
+    state.undo
+      ? `<p class="toast">${esc(state.undo.type === "logged" ? d.logged : d.removed)}<button type="button" data-action="undo" data-key="undo">${esc(d.undo)}</button></p>`
+      : ""
+  }</div>`;
+  const settingsLink = `<a class="icon-btn" href="#settings" aria-label="${esc(d.settings)}" title="${esc(d.settings)}">${ICONS.settings}</a>`;
+
+  const body = firstRun
+    ? `<section class="card welcome" aria-labelledby="welcome-h">${ICONS.camera}
+        <h2 id="welcome-h" class="t-page">${esc(d.welcomeTitle)}</h2>
+        <p>${esc(d.welcomeBody)}</p>
+        <p class="small">${esc(d.welcomeGoal(n(store.goal)))} <a href="#settings">${esc(d.welcomeGoalLink)}</a></p>
       </section>
+      <div role="status">${pendingCard()}</div>`
+    : `<section aria-labelledby="budget-h">
+        <h2 id="budget-h" class="sr-only">${esc(d.budget)}</h2>
+        ${ring(totals.kcal, store.goal)}
+        ${macroCard(totals, store.goal)}
+      </section>
+      <div role="status">${pendingCard()}</div>
 
       <section class="section" aria-labelledby="meals-h">
-        <h2 id="meals-h" class="t-section">${esc(d.meals)}</h2>
-        <div aria-live="polite">${
-          state.undo
-            ? `<p class="toast">${esc(d.removed)}<button type="button" data-action="undo" data-key="undo">${esc(d.undo)}</button></p>`
-            : ""
-        }</div>
+        <h2 id="meals-h" class="t-section" tabindex="-1">${esc(d.meals)}</h2>
+        ${toast}
         ${
           meals.length
             ? `<ul class="list">${mealCards}</ul>`
-            : `<div class="card empty"><p><strong>${esc(d.emptyTitle)}</strong></p><p class="small muted">${esc(d.emptyBody)}</p></div>`
+            : `<div class="card empty"><p><strong>${esc(past ? d.emptyDay : d.emptyTitle)}</strong></p><p class="small muted">${esc(past ? d.emptyDayBody : d.emptyBody)}</p></div>`
         }
       </section>
 
-      ${weekSection(store)}
+      ${
+        recent.length
+          ? `<section class="section" aria-labelledby="again-h">
+        <h2 id="again-h" class="t-section">${esc(d.again)}</h2>
+        <p class="small muted" style="margin-top:4px">${esc(d.againHint)}</p>
+        ${recentList(recent)}
+      </section>`
+          : ""
+      }
 
+      ${weekSection(store)}`;
+
+  return `
+    <header class="top">${
+      past ? `<a class="back" href="#today">${ICONS.back}${esc(d.heading)}</a>` : `<p class="date">${esc(longDate(date))}</p>`
+    }${settingsLink}</header>
+    <main id="main" class="today-main">
+      <h1 class="${past ? "t-page" : "sr-only"}" tabindex="-1" ${past ? 'style="margin-bottom:16px"' : ""}>${esc(past ? longDate(date) : d.heading)}</h1>
+      ${body}
+    </main>
+    <div class="action-bar"><div><a class="btn btn-primary btn-block" href="#scan">${past ? ICONS.plus : ICONS.camera}${esc(past ? d.addToDay : d.scan)}</a></div></div>`;
+}
+
+/* ---------- Settings ---------- */
+
+function settingsView() {
+  const d = t().today;
+  const s = t().settings;
+  const store = readStore();
+  const goalDraft = state.goalDraft ?? String(store.goal);
+  const msg = state.goalMsg;
+  const targets = macroTargets(store.goal);
+  return `<header><a class="back" href="#today">${ICONS.back}${esc(d.heading)}</a></header>
+    <main id="main" class="settings-main">
+      <h1 class="t-page" tabindex="-1">${esc(s.title)}</h1>
       <section class="section" aria-labelledby="goal-h">
         <h2 id="goal-h" class="t-section">${esc(d.goalHeading)}</h2>
         <form id="goal-form" novalidate style="margin-top:12px">
           <label class="label" for="goal">${esc(d.goalLabel)}</label>
           <div class="goal-row">
             <input class="field tabular" id="goal" inputmode="numeric" autocomplete="off" value="${esc(goalDraft)}"
-              ${msg?.error ? 'aria-invalid="true"' : ""} aria-describedby="goal-msg">
+              ${msg?.error ? 'aria-invalid="true"' : ""} aria-describedby="goal-msg goal-note">
             <button type="submit" class="btn btn-secondary" id="goal-save" ${goalDraft === String(store.goal) ? "disabled" : ""}>${esc(d.save)}</button>
           </div>
           <p id="goal-msg" aria-live="polite" class="form-msg ${msg?.error ? "is-error" : ""}">${esc(msg?.error ?? (msg?.saved ? d.goalSaved : ""))}</p>
+          <p id="goal-note" class="small muted tabular">${esc(s.macroNote(targets.protein, targets.carbs, targets.fat))}</p>
         </form>
       </section>
-
       <section class="section" aria-labelledby="lang-h">
         <h2 id="lang-h" class="t-section">${esc(d.language)}</h2>
         <div class="chips">${locales
@@ -276,26 +413,46 @@ function todayView() {
           )
           .join("")}</div>
       </section>
-    </main>
-    <div class="action-bar"><div><a class="btn btn-primary btn-block" href="#scan">${ICONS.camera}${esc(d.scan)}</a></div></div>`;
+      <section class="section" aria-labelledby="theme-h">
+        <h2 id="theme-h" class="t-section">${esc(s.appearance)}</h2>
+        <div class="chips wrap">${THEMES.map(
+          (theme) =>
+            `<button type="button" class="chip" data-action="theme" data-theme-choice="${theme}" data-key="theme-${theme}" aria-pressed="${theme === state.theme}">${esc(s.themes[theme])}</button>`,
+        ).join("")}</div>
+      </section>
+    </main>`;
 }
 
 /* ---------- Scan ---------- */
+
+/** Flagged by the recogniser and not yet checked by the person. Any portion change counts as a check. */
+const isUnsure = (item) => item.confidence !== undefined && item.confidence < LOW_CONFIDENCE && !item.confirmed;
+/** Items in review carry the estimate they started from, so the portion chips have something to multiply. */
+const forReview = (item, confirmed = false) => ({ ...item, baseGrams: item.grams, confirmed });
 
 function itemRow(item) {
   const d = t().scan;
   const id = esc(item.id);
   const name = esc(item.name);
-  const unsure = item.confidence !== undefined && item.confidence < LOW_CONFIDENCE;
+  const unsure = isUnsure(item);
   return `<li class="card">
     <div class="item-head">
       <div>
         <label class="sr-only" for="name-${id}">${esc(d.foodName)}</label>
         <input class="name-input" id="name-${id}" data-field="name" data-id="${id}" data-key="name-${id}" autocomplete="off" value="${name}">
-        ${unsure ? `<p class="pill" id="unsure-${id}">${ICONS.caution}${esc(d.unsure)}</p>` : ""}
+        ${
+          unsure
+            ? `<p class="unsure-row"><span class="pill" id="unsure-${id}">${ICONS.caution}${esc(d.unsure)}</span>
+          <button type="button" class="text-link small" data-action="confirm" data-id="${id}" data-key="confirm-${id}">${esc(d.looksRight)}</button></p>`
+            : ""
+        }
       </div>
       <button type="button" class="icon-btn" data-action="remove-item" data-id="${id}" aria-label="${esc(d.remove(item.name))}">${ICONS.close}</button>
     </div>
+    <div class="portion-chips" role="group" aria-label="${esc(d.portionSize(item.name))}">${FACTORS.map(
+      (factor, i) =>
+        `<button type="button" class="chip" data-action="portion" data-factor="${factor}" data-id="${id}" data-key="por-${i}-${id}" aria-pressed="${item.grams === clampGrams(item.baseGrams * factor)}" aria-label="${esc(d.portionNames[i])}">${FACTOR_LABELS[i]}</button>`,
+    ).join("")}</div>
     <div class="item-row">
       <div class="stepper" role="group" aria-label="${esc(d.portion(item.name))}">
         <button type="button" data-action="step" data-delta="-10" data-id="${id}" data-key="less-${id}" aria-label="${esc(d.less(item.name))}" ${item.grams <= GRAMS_MIN ? "disabled" : ""}>${ICONS.minus}</button>
@@ -340,9 +497,19 @@ function addForm() {
 }
 
 function totalsHTML() {
+  const d = t().scan;
   const totals = sumItems(state.items);
+  const flagged = state.items.filter(isUnsure);
+  if (flagged.length) {
+    // A point value would claim more than a photo can know: show a range until the flagged foods are checked.
+    const doubt = flagged.reduce((a, item) => a + itemKcal(item), 0) * SPREAD;
+    const lo = n(Math.max(0, Math.round((totals.kcal - doubt) / 10) * 10));
+    const hi = n(Math.round((totals.kcal + doubt) / 10) * 10);
+    return `<p class="total-kcal is-range tabular" aria-label="${esc(d.rangeLabel(lo, hi))}">${lo}–${hi} <span>kcal</span></p>
+      <p class="range-hint">${esc(d.rangeHint(flagged.length))}</p>`;
+  }
   return `<p class="total-kcal tabular">${n(totals.kcal)} <span>kcal</span></p>
-    <p class="macro-line small muted tabular" aria-label="${esc(t().scan.macros(totals.protein, totals.carbs, totals.fat))}">${[
+    <p class="macro-line small muted tabular" aria-label="${esc(d.macros(totals.protein, totals.carbs, totals.fat))}">${[
       ["protein", totals.protein],
       ["carbs", totals.carbs],
       ["fat", totals.fat],
@@ -354,13 +521,16 @@ function totalsHTML() {
 function scanView() {
   const d = t().scan;
   const p = state.phase;
-  const title = { capture: d.titleCapture, analysing: d.titleAnalysing, failed: d.titleFailed, review: d.titleReview }[p.name];
+  const editing = Boolean(state.editing);
+  const title = editing ? d.titleEdit : { capture: d.titleCapture, analysing: d.titleAnalysing, failed: d.titleFailed, review: d.titleReview }[p.name];
+  const dayNote = state.scanDay && !editing ? `<p class="intro" style="font-weight:500;color:var(--ink)">${esc(d.loggingFor(longDate(parseDay(state.scanDay))))}</p>` : "";
   const photo = p.photo ? `<img class="photo" src="${esc(p.photo.preview)}" alt="${esc(d.photoAlt)}">` : "";
   let body = "";
   let bar = "";
 
   if (p.name === "capture") {
-    body = `<p class="intro">${esc(d.hint)}</p>
+    const recent = recentMeals(readStore(), state.scanDay ? parseDay(state.scanDay) : new Date());
+    body = `${dayNote}<p class="intro">${esc(d.hint)}</p>
       <div class="placeholder" aria-hidden="true">${ICONS.camera}</div>
       ${p.error ? `<div role="alert">${notice("error", p.error)}</div>` : ""}
       <!-- The native file input is the camera entry point: it needs no permission prompt and falls back to a file picker. -->
@@ -370,10 +540,11 @@ function scanView() {
         <button type="button" class="btn btn-primary" data-action="pick" data-input="file-camera" data-key="take">${esc(d.take)}</button>
         <button type="button" class="btn btn-secondary" data-action="pick" data-input="file-library" data-key="library">${esc(d.library)}</button>
         <button type="button" class="text-link" data-action="manual">${esc(d.manual)}</button>
-      </div>`;
+      </div>
+      ${recent.length ? `<section class="section" aria-labelledby="again-h"><h2 id="again-h" class="t-section">${esc(d.recent)}</h2>${recentList(recent)}</section>` : ""}`;
   } else if (p.name === "analysing") {
     body = `${photo}
-      <div role="status" style="margin-top:24px"><p style="font-weight:500">${esc(d.analysing)}</p><p class="small muted">${esc(d.analysingHint)}</p></div>
+      <div role="status" style="margin-top:24px"><p style="font-weight:500">${esc(d.analysing)}</p><p class="small muted">${esc(d.analysingHint)} ${esc(d.analysingLeave)}</p></div>
       <div class="list" aria-hidden="true" style="margin-top:20px"><div class="skeleton"></div><div class="skeleton"></div><div class="skeleton"></div></div>
       <button type="button" class="btn btn-secondary btn-block" style="margin-top:24px" data-action="cancel">${esc(d.cancel)}</button>`;
   } else if (p.name === "failed") {
@@ -385,7 +556,7 @@ function scanView() {
       </div>`;
   } else {
     const count = state.items.length;
-    body = `<p class="intro">${esc(p.source === "manual" ? d.introManual : d.introEstimate)}</p>
+    body = `${dayNote}<p class="intro">${esc(editing ? d.introEdit : p.source === "manual" ? d.introManual : d.introEstimate)}</p>
       ${photo ? `${photo}<button type="button" class="text-link small" style="margin-top:4px" data-action="retake">${esc(d.retake)}</button>` : ""}
       ${p.source === "stub" ? notice("caution", d.stubTitle, d.stubBody) : ""}
       <h2 class="t-section" style="margin-top:32px">${esc(d.count(count))}</h2>
@@ -399,11 +570,11 @@ function scanView() {
     bar = `<div class="action-bar"><div>
         ${state.saveError ? `<p role="alert" class="error-text" style="margin:0 0 8px">${esc(d.saveError)}</p>` : ""}
         <div class="totals-row"><div id="totals">${totalsHTML()}</div>
-        <button type="button" class="btn btn-primary" data-action="log" data-key="log" ${count ? "" : "disabled"}>${esc(d.log)}</button></div>
+        <button type="button" class="btn btn-primary" data-action="log" data-key="log" ${count ? "" : "disabled"}>${esc(editing ? d.saveChanges : d.log)}</button></div>
       </div></div>`;
   }
 
-  return `<header><a class="back" href="#today">${ICONS.back}${esc(d.back)}</a></header>
+  return `<header><a class="back" href="${dayHash(state.scanDay)}">${ICONS.back}${esc(d.back)}</a></header>
     <main id="main" class="scan-main"><h1 class="t-page" tabindex="-1">${esc(title)}</h1>${body}</main>${bar}`;
 }
 
@@ -414,11 +585,12 @@ function render({ focus } = {}) {
   const activeKey = document.activeElement?.dataset?.key;
   document.documentElement.lang = state.locale;
   document.getElementById("skip").textContent = t().skip;
-  document.title = state.view === "scan" ? `${t().meta.scanTitle} · Calorie Scan` : "Calorie Scan";
-  app.innerHTML = state.view === "scan" ? scanView() : todayView();
+  document.title =
+    state.view === "scan" ? `${t().meta.scanTitle} · Calorie Scan` : state.view === "settings" ? `${t().settings.title} · Calorie Scan` : "Calorie Scan";
+  app.innerHTML = state.view === "scan" ? scanView() : state.view === "settings" ? settingsView() : todayView();
 
   // Each screen swap moves focus to its heading; within a screen, focus stays on the control that was used.
-  const screen = state.view === "scan" ? `scan:${state.phase.name}` : "today";
+  const screen = state.view === "scan" ? `scan:${state.phase.name}` : state.view === "settings" ? "settings" : `today:${state.day ?? ""}`;
   const target =
     (focus && app.querySelector(focus)) ||
     (screen !== lastScreen && lastScreen ? app.querySelector("h1") : activeKey && app.querySelector(`[data-key="${CSS.escape(activeKey)}"]`));
@@ -431,6 +603,7 @@ function resetScan() {
   analysis++;
   abort?.abort();
   Object.assign(state, {
+    editing: null,
     phase: { name: "capture" },
     items: [],
     addOpen: false,
@@ -450,7 +623,7 @@ async function analyse(photo) {
   try {
     const result = await recognise(photo.upload, state.locale, abort.signal);
     if (run !== analysis) return;
-    state.items = result.items.map((i) => ({ ...i, id: uuid() }));
+    state.items = result.items.map((i) => forReview({ ...i, id: uuid() }));
     state.phase = { name: "review", photo, source: result.source };
   } catch (error) {
     if (run !== analysis || error?.reason === "cancelled") return;
@@ -472,21 +645,68 @@ const actions = {
     state.goalMsg = null;
     render();
   },
-  "week-day"(el) {
-    state.weekDay = Number(el.dataset.index);
+  theme(el) {
+    state.theme = el.dataset.themeChoice;
+    try {
+      localStorage.setItem(THEME_KEY, state.theme);
+    } catch {
+      /* the choice still applies for this visit */
+    }
+    applyTheme();
     render();
   },
   "remove-meal"(el) {
     const store = readStore();
-    state.undo = store.meals.find((m) => m.id === el.dataset.id) ?? null;
+    const meal = store.meals.find((m) => m.id === el.dataset.id);
+    state.undo = meal ? { type: "removed", meal } : null;
     writeStore({ ...store, meals: store.meals.filter((m) => m.id !== el.dataset.id) });
     render({ focus: '[data-key="undo"]' });
   },
   undo() {
     const store = readStore();
-    writeStore({ ...store, meals: [state.undo, ...store.meals] });
+    const undo = state.undo;
+    writeStore({
+      ...store,
+      meals: undo.type === "logged" ? store.meals.filter((m) => m.id !== undo.id) : [undo.meal, ...store.meals],
+    });
     state.undo = null;
-    render({ focus: "#meals-h" });
+    render({ focus: "#meals-h, h1" });
+  },
+  /** One tap logs a past meal again, with the same foods and portions, on the day being viewed. */
+  relog(el) {
+    const store = readStore();
+    const source = store.meals.find((m) => m.id === el.dataset.id);
+    if (!source) return;
+    const fromScan = state.view === "scan";
+    const day = fromScan ? state.scanDay : state.day;
+    const meal = { id: uuid(), loggedAt: stampFor(day), thumbnail: source.thumbnail, items: source.items.map((i) => ({ ...i, id: uuid() })) };
+    if (!writeStore({ ...store, meals: [meal, ...store.meals] })) return;
+    state.undo = { type: "logged", id: meal.id };
+    if (fromScan) {
+      resetScan();
+      location.hash = dayHash(day);
+    } else render({ focus: '[data-key="undo"]' });
+  },
+  "edit-meal"(el) {
+    const meal = readStore().meals.find((m) => m.id === el.dataset.id);
+    if (!meal) return;
+    resetScan();
+    state.undo = null;
+    state.editing = meal.id;
+    state.scanDay = state.day;
+    state.items = meal.items.map((i) => forReview(i, true));
+    state.phase = { name: "review", photo: null, source: "edit" };
+    location.hash = "#scan";
+  },
+  portion(el) {
+    const item = state.items.find((i) => i.id === el.dataset.id);
+    item.grams = clampGrams(item.baseGrams * Number(el.dataset.factor));
+    item.confirmed = true;
+    render();
+  },
+  confirm(el) {
+    state.items.find((i) => i.id === el.dataset.id).confirmed = true;
+    render({ focus: `[data-key="por-1-${CSS.escape(el.dataset.id)}"]` });
   },
   pick(el) {
     document.getElementById(el.dataset.input).click();
@@ -515,6 +735,7 @@ const actions = {
   step(el) {
     const item = state.items.find((i) => i.id === el.dataset.id);
     item.grams = clampGrams(item.grams + Number(el.dataset.delta));
+    item.confirmed = true;
     render();
   },
   "remove-item"(el) {
@@ -534,20 +755,22 @@ const actions = {
   },
   log() {
     const store = readStore();
-    const ok = writeStore({
-      ...store,
-      meals: [
-        { id: uuid(), loggedAt: new Date().toISOString(), thumbnail: state.phase.photo?.thumbnail ?? null, items: state.items },
-        ...store.meals,
-      ],
-    });
-    if (!ok) {
+    // Only the food itself is stored; review-only fields (estimate, confidence, checked) stay behind.
+    const items = state.items.map(({ id, name, grams, kcalPer100g, proteinPer100g, carbsPer100g, fatPer100g }) => ({
+      id, name, grams, kcalPer100g, proteinPer100g, carbsPer100g, fatPer100g,
+    }));
+    const meals = state.editing
+      ? store.meals.map((m) => (m.id === state.editing ? { ...m, items } : m))
+      : [{ id: uuid(), loggedAt: stampFor(state.scanDay), thumbnail: state.phase.photo?.thumbnail ?? null, items }, ...store.meals];
+    if (!writeStore({ ...store, meals })) {
       state.saveError = true;
       render();
       return;
     }
+    const back = dayHash(state.scanDay);
     resetScan();
-    location.hash = "#today";
+    state.undo = null;
+    location.hash = back;
   },
 };
 
@@ -582,7 +805,10 @@ app.addEventListener("input", (event) => {
     if (el.dataset.field === "name") item.name = el.value;
     else {
       el.value = el.value.replace(/[^\d]/g, "").slice(0, 4);
-      if (el.value) item.grams = clampGrams(Number(el.value));
+      if (el.value) {
+        item.grams = clampGrams(Number(el.value));
+        item.confirmed = true;
+      }
     }
     patchItem(el.closest("li"), item);
   }
@@ -600,6 +826,14 @@ function patchItem(li, item) {
   li.querySelector('[data-action="remove-item"]').setAttribute("aria-label", d.remove(item.name));
   li.querySelector(`label[for="grams-${CSS.escape(item.id)}"]`).textContent = d.grams(item.name);
   li.querySelector("[data-kcal]").textContent = n(itemKcal(item));
+  li.querySelector(".portion-chips").setAttribute("aria-label", d.portionSize(item.name));
+  li.querySelectorAll('[data-action="portion"]').forEach((chip) =>
+    chip.setAttribute("aria-pressed", String(item.grams === clampGrams(item.baseGrams * Number(chip.dataset.factor)))),
+  );
+  if (!isUnsure(item)) {
+    li.querySelector(".unsure-row")?.remove();
+    li.querySelector(".grams-input").removeAttribute("aria-describedby");
+  }
   document.getElementById("totals").innerHTML = totalsHTML();
 }
 
@@ -640,7 +874,7 @@ app.addEventListener("submit", (event) => {
       render({ focus: `#add-${firstInvalid}` });
       return;
     }
-    const item = { id: uuid(), name, grams: clampGrams(grams), kcalPer100g: kcal, proteinPer100g: 0, carbsPer100g: 0, fatPer100g: 0 };
+    const item = forReview({ id: uuid(), name, grams: clampGrams(grams), kcalPer100g: kcal, proteinPer100g: 0, carbsPer100g: 0, fatPer100g: 0 }, true);
     state.items.push(item);
     state.announce = d.announceAdded(name, itemKcal(item));
     state.addOpen = false;
@@ -649,25 +883,51 @@ app.addEventListener("submit", (event) => {
   }
 });
 
-addEventListener("hashchange", () => {
-  state.view = location.hash === "#scan" ? "scan" : "today";
+/* ---------- routing: #today, #day-YYYY-MM-DD, #scan, #settings ---------- */
+
+function route() {
+  const hash = location.hash.slice(1);
+  const was = state.view;
+  if (hash === "scan") {
+    state.view = "scan";
+    // A fresh scan logs to the day it was started from; one already under way keeps its day.
+    if (was !== "scan" && state.phase.name === "capture") state.scanDay = state.day;
+  } else if (hash === "settings") {
+    state.view = "settings";
+  } else {
+    state.view = "today";
+    state.day = null;
+    const key = /^day-(\d{4}-\d{2}-\d{2})$/.exec(hash)?.[1];
+    const today = dayKey(new Date());
+    if (key && key < today && dayKey(parseDay(key)) === key) state.day = key;
+  }
+  if (state.view !== "scan" && state.editing) resetScan(); // leaving an edit drops it
+  if (state.view === "settings") state.undo = null;
   state.goalMsg = null;
+}
+addEventListener("hashchange", () => {
+  route();
   render();
 });
+matchMedia("(prefers-color-scheme: dark)").addEventListener?.("change", () => state.theme === "system" && render());
 
 /* ---------- boot: a republish reloads the page, so an estimate being edited is handed back ---------- */
 
 function start(saved) {
+  applyTheme();
+  route();
   if (saved?.review) {
     state.view = "scan";
-    state.items = saved.review.items;
+    state.items = saved.review.items.map((i) => ({ baseGrams: i.grams, ...i }));
+    state.editing = saved.review.editing ?? null;
+    state.scanDay = saved.review.scanDay ?? null;
     state.phase = { name: "review", photo: null, source: saved.review.source };
   }
   render();
 }
 hot?.snapshot?.(() =>
   state.view === "scan" && state.phase.name === "review"
-    ? { review: { items: state.items, source: state.phase.source } }
+    ? { review: { items: state.items, source: state.phase.source, editing: state.editing, scanDay: state.scanDay } }
     : {},
 );
 if (hot?.ready) hot.ready(start);
