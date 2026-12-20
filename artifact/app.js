@@ -95,6 +95,57 @@ const ICONS = {
 const notice = (tone, title, body = "") =>
   `<div class="card notice ${tone}">${tone === "caution" ? ICONS.caution : ICONS.error}<div><p><strong>${esc(title)}</strong></p>${body ? `<p>${esc(body)}</p>` : ""}</div></div>`;
 
+/* ---------- figures ---------- */
+
+const RING_R = 92;
+const RING_C = 2 * Math.PI * RING_R;
+
+/** Calorie ring: eaten against the goal. The number in the middle is the headline; the ring is the meter. */
+function ring(eaten, goal, remaining) {
+  const d = t().today;
+  const share = Math.min(1, eaten / goal);
+  return `<div class="card ring-card">
+    <div class="ring" role="progressbar" aria-label="${esc(d.progressLabel)}" aria-valuemin="0" aria-valuemax="${goal}"
+      aria-valuenow="${Math.min(eaten, goal)}" aria-valuetext="${esc(d.progressText(n(eaten), n(goal)))}">
+      <svg viewBox="0 0 208 208" aria-hidden="true">
+        <circle class="ring-track" cx="104" cy="104" r="${RING_R}"/>
+        ${share > 0 ? `<circle class="ring-fill" cx="104" cy="104" r="${RING_R}" stroke-dasharray="${RING_C}" stroke-dashoffset="${RING_C * (1 - share)}" transform="rotate(-90 104 104)"/>` : ""}
+      </svg>
+      <div class="ring-center">
+        <p class="hero-number tabular">${n(Math.abs(remaining))}</p>
+        <p class="hero-label">${esc(remaining < 0 ? d.over : d.left)}</p>
+      </div>
+    </div>
+  </div>`;
+}
+
+/** Macros: one bar split by share of energy (4 kcal per g of protein and carbs, 9 per g of fat), with a legend that carries the grams. */
+function macroCard(totals) {
+  const d = t().today;
+  const parts = [
+    { key: "protein", label: d.protein, grams: totals.protein, kcal: totals.protein * 4 },
+    { key: "carbs", label: d.carbs, grams: totals.carbs, kcal: totals.carbs * 4 },
+    { key: "fat", label: d.fat, grams: totals.fat, kcal: totals.fat * 9 },
+  ];
+  const sum = parts.reduce((a, p) => a + p.kcal, 0);
+  const pct = (p) => Math.round((p.kcal / sum) * 100);
+  const bar = sum
+    ? parts
+        .filter((p) => p.kcal > 0)
+        .map((p) => `<span class="seg seg-${p.key}" style="flex-grow:${p.kcal}" title="${esc(`${p.label}: ${p.grams} g, ${pct(p)}%`)}"></span>`)
+        .join("")
+    : "";
+  return `<div class="card macro-card">
+    <div class="segbar" aria-hidden="true">${bar}</div>
+    <dl class="macros">${parts
+      .map(
+        (p) => `<div><dt><span class="swatch seg-${p.key}" aria-hidden="true"></span>${esc(p.label)}</dt>
+          <dd class="tabular">${p.grams} g${sum ? `<span class="sr-only">, ${pct(p)}%</span>` : ""}</dd></div>`,
+      )
+      .join("")}</dl>
+  </div>`;
+}
+
 /* ---------- Today ---------- */
 
 function todayView() {
@@ -104,7 +155,6 @@ function todayView() {
   const meals = store.meals.filter((m) => isSameLocalDay(m.loggedAt, now));
   const totals = sumMeals(meals);
   const remaining = store.goal - totals.kcal;
-  const progress = Math.min(100, Math.round((totals.kcal / store.goal) * 100));
   const goalDraft = state.goalDraft ?? String(store.goal);
   const msg = state.goalMsg;
 
@@ -132,18 +182,9 @@ function todayView() {
       <h1 class="sr-only" tabindex="-1">${esc(d.heading)}</h1>
       <section aria-labelledby="budget-h">
         <h2 id="budget-h" class="sr-only">${esc(d.budget)}</h2>
-        <p class="hero-number tabular">${n(Math.abs(remaining))}</p>
-        <p class="hero-label">${esc(remaining < 0 ? d.over : d.left)}</p>
-        <div class="progress" role="progressbar" aria-label="${esc(d.progressLabel)}" aria-valuemin="0" aria-valuemax="${store.goal}"
-          aria-valuenow="${Math.min(totals.kcal, store.goal)}" aria-valuetext="${esc(d.progressText(n(totals.kcal), n(store.goal)))}">
-          <div style="width:${progress}%"></div>
-        </div>
+        ${ring(totals.kcal, store.goal, remaining)}
         <p class="progress-legend tabular"><span>${esc(d.eaten(n(totals.kcal)))}</span><span>${esc(d.goal(n(store.goal)))}</span></p>
-        <dl class="card macros">
-          <div><dt>${esc(d.protein)}</dt><dd class="tabular">${totals.protein} g</dd></div>
-          <div><dt>${esc(d.carbs)}</dt><dd class="tabular">${totals.carbs} g</dd></div>
-          <div><dt>${esc(d.fat)}</dt><dd class="tabular">${totals.fat} g</dd></div>
-        </dl>
+        ${macroCard(totals)}
       </section>
 
       <section class="section" aria-labelledby="meals-h">
@@ -248,7 +289,13 @@ function addForm() {
 function totalsHTML() {
   const totals = sumItems(state.items);
   return `<p class="total-kcal tabular">${n(totals.kcal)} <span>kcal</span></p>
-    <p class="small muted tabular" style="margin-top:4px">${esc(t().scan.macros(totals.protein, totals.carbs, totals.fat))}</p>`;
+    <p class="macro-line small muted tabular" aria-label="${esc(t().scan.macros(totals.protein, totals.carbs, totals.fat))}">${[
+      ["protein", totals.protein],
+      ["carbs", totals.carbs],
+      ["fat", totals.fat],
+    ]
+      .map(([key, grams]) => `<span aria-hidden="true"><span class="swatch seg-${key}"></span>${esc(t().today[key][0])} ${grams} g</span>`)
+      .join("")}</p>`;
 }
 
 function scanView() {
