@@ -21,6 +21,7 @@
      means one thing each, and never carries text. Checked for colour-blind separation; carbs and fat
      are under 3:1 on white, so they always sit next to a written label and value. */
   --energy: #f47230;
+  --energy-soft: #f9b693; /* de-emphasised bars: days that are not selected */
   --energy-track: #fde0d0; /* lighter step of the same hue, so the meter reads as one object */
   --protein: #257de0;
   --carbs: #d28e05;
@@ -147,6 +148,27 @@ main { flex: 1; }
 .macros > div { padding: 12px 4px; }
 .macros dt { font-size: 13px; font-weight: 500; color: var(--ink-2); white-space: nowrap; }
 .macros dd { margin-top: 2px; font-size: 18px; font-weight: 600; }
+/* Week summary */
+.week-card { margin-top: 16px; padding: 20px 16px 16px; }
+.week-readout { display: flex; flex-direction: column; gap: 2px; }
+.week-readout strong { font-size: 22px; font-weight: 600; letter-spacing: -0.02em; }
+.week-chart { position: relative; display: flex; gap: 4px; margin-top: 16px; }
+.col { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 0; border-radius: 10px; }
+.col-plot { display: flex; align-items: flex-end; justify-content: center; width: 100%; height: 120px; }
+.col-bar { width: 62%; max-width: 28px; border-radius: 4px 4px 0 0; background: var(--energy-soft); transition: height 0.4s var(--ease), background-color 0.15s var(--ease); }
+.col-bar.is-empty { height: 4px !important; border-radius: 2px; background: var(--sunk-2); }
+.col:hover .col-bar:not(.is-empty), .col[aria-pressed="true"] .col-bar:not(.is-empty) { background: var(--energy); }
+.col[aria-pressed="true"] .col-bar.is-empty { background: var(--ink-3); }
+.col-day { min-height: 22px; font-size: 12.5px; font-weight: 500; color: var(--ink-2); white-space: nowrap; }
+.col[aria-pressed="true"] .col-day { color: var(--ink); font-weight: 600; }
+/* Goal line sits inside the 120px plot: --at is the goal as a percentage of the plot height. */
+.goal-line { position: absolute; left: 0; right: 0; top: calc(120px - var(--at) * 1.2px); border-top: 1px dashed var(--ink-3); pointer-events: none; }
+.week-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+.goal-key { display: inline-flex; align-items: center; gap: 6px; padding-top: 6px; font-size: 13px; color: var(--ink-2); white-space: nowrap; }
+.goal-key span { width: 18px; border-top: 1px dashed var(--ink-3); }
+.week-stats { display: grid; grid-template-columns: 1fr 1fr; margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--line); }
+.week-stats dt { font-size: 13px; font-weight: 500; color: var(--ink-2); }
+.week-stats dd { margin-top: 2px; font-size: 18px; font-weight: 600; }
 .macro-line { display: flex; gap: 12px; margin-top: 6px; }
 .macro-line .swatch { width: 8px; height: 8px; margin-right: 5px; }
 .toast {

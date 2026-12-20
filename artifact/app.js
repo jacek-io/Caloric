@@ -61,6 +61,7 @@ const state = {
   phase: { name: "capture" }, // capture | analysing | failed | review
   items: [],
   undo: null,
+  weekDay: 6, // selected column in the 7-day chart; 6 is today
   goalDraft: null,
   goalMsg: null, // { error?: string, saved?: true }
   addOpen: false,
@@ -147,6 +148,55 @@ function macroCard(totals) {
   </div>`;
 }
 
+/** Last 7 days against the goal. Tapping a day shows its value in the readout, which stands in for a hover tooltip on touch. */
+function weekSection(store) {
+  const d = t().today;
+  const today = new Date();
+  const days = Array.from({ length: 7 }, (_, i) => {
+    const date = new Date(today.getFullYear(), today.getMonth(), today.getDate() - (6 - i));
+    const meals = store.meals.filter((m) => isSameLocalDay(m.loggedAt, date));
+    return { date, logged: meals.length > 0, kcal: sumMeals(meals).kcal };
+  });
+  const logged = days.filter((day) => day.logged);
+  const heading = `<h2 id="week-h" class="t-section">${esc(d.weekHeading)}</h2>`;
+  if (!logged.length)
+    return `<section class="section" aria-labelledby="week-h">${heading}
+      <div class="card empty"><p class="small muted">${esc(d.weekEmpty)}</p></div></section>`;
+
+  const top = Math.max(store.goal * 1.15, ...days.map((day) => day.kcal));
+  const long = (date) => date.toLocaleDateString(state.locale, { weekday: "long", day: "numeric", month: "long" });
+  const selected = days[state.weekDay];
+  const average = Math.round(logged.reduce((a, day) => a + day.kcal, 0) / logged.length);
+  const within = logged.filter((day) => day.kcal <= store.goal).length;
+
+  const columns = days
+    .map((day, i) => {
+      const label = day.logged ? d.weekDay(long(day.date), n(day.kcal)) : d.weekNoMeals(long(day.date));
+      return `<button type="button" class="col" data-action="week-day" data-index="${i}" data-key="week-${i}" aria-pressed="${i === state.weekDay}" aria-label="${esc(label)}" title="${esc(label)}">
+        <span class="col-plot"><span class="col-bar ${day.logged ? "" : "is-empty"}" style="height:${day.logged ? Math.max(4, (day.kcal / top) * 100) : 0}%"></span></span>
+        <span class="col-day">${esc(i === 6 ? d.heading : day.date.toLocaleDateString(state.locale, { weekday: "short" }))}</span>
+      </button>`;
+    })
+    .join("");
+
+  return `<section class="section" aria-labelledby="week-h">${heading}
+    <div class="card week-card">
+      <div class="week-head">
+        <p class="week-readout" aria-live="polite"><strong class="tabular">${selected.logged ? `${n(selected.kcal)} kcal` : esc(d.noMeals)}</strong>
+          <span class="small muted">${esc(long(selected.date))}</span></p>
+        <p class="goal-key tabular"><span aria-hidden="true"></span>${esc(d.goal(n(store.goal)))}</p>
+      </div>
+      <div class="week-chart">
+        <div class="goal-line" aria-hidden="true" style="--at:${(store.goal / top) * 100}"></div>
+        ${columns}
+      </div>
+      <dl class="week-stats">
+        <div><dt>${esc(d.weekAvg)}</dt><dd class="tabular">${n(average)} kcal</dd></div>
+        <div><dt>${esc(d.weekWithin)}</dt><dd class="tabular">${esc(d.weekOf(within, logged.length))}</dd></div>
+      </dl>
+    </div></section>`;
+}
+
 /* ---------- Today ---------- */
 
 function todayView() {
@@ -201,6 +251,8 @@ function todayView() {
             : `<div class="card empty"><p><strong>${esc(d.emptyTitle)}</strong></p><p class="small muted">${esc(d.emptyBody)}</p></div>`
         }
       </section>
+
+      ${weekSection(store)}
 
       <section class="section" aria-labelledby="goal-h">
         <h2 id="goal-h" class="t-section">${esc(d.goalHeading)}</h2>
@@ -418,6 +470,10 @@ const actions = {
       /* the choice still applies for this visit */
     }
     state.goalMsg = null;
+    render();
+  },
+  "week-day"(el) {
+    state.weekDay = Number(el.dataset.index);
     render();
   },
   "remove-meal"(el) {
