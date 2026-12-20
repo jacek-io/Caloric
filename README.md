@@ -1,36 +1,37 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Calorie Scan
 
-## Getting Started
+A mobile-first PWA for logging calories from a photo of your food: **scan → check the estimate → log**.
 
-First, run the development server:
+## Status
+
+| Area | State |
+| --- | --- |
+| Today view (budget, macros, meals, daily goal) | Working |
+| Scan flow (camera or library, review, edit portions, add/remove foods) | Working |
+| Food recognition | **Stubbed.** `/api/analyze` ignores the photo and returns one of three fixed plates |
+| Storage | `localStorage` on the device only; no accounts, no sync |
+| Offline / service worker | Not built |
+| Dark theme | Not built |
+
+## Run
 
 ```bash
-npm run dev
-# or
-yarn dev
-# or
+pnpm install
 pnpm dev
-# or
-bun dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Camera capture needs HTTPS (or `localhost`). To try it on a phone, use a tunnel or deploy a preview.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+## Where things are
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+- `src/app/api/analyze/route.ts` validates the upload and calls the recogniser.
+- `src/lib/analyze-stub.ts` is the placeholder recogniser. Replace `analyzePhoto` with a real vision call and return the same `AnalyzeResponse` shape, with `source: "model"`.
+- `src/lib/store.ts` is the only module that touches persistence.
+- `src/components/scan-flow.tsx` is the capture → analysing → review state machine.
+- `src/app/globals.css` holds the design tokens (colour, type, radius).
 
-## Learn More
+## Product notes
 
-To learn more about Next.js, take a look at the following resources:
-
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
-
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+- Estimates from a photo are weakest on portion size and invisible ingredients (oil, butter, sauces). The review step is therefore mandatory, and low-confidence items are flagged in text, not only colour.
+- Nutrition is stored per 100 g so that editing the weight recalculates calories and macros.
+- Foods typed in by hand only carry calories; their macros count as zero.
