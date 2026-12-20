@@ -36,7 +36,7 @@ export function Today() {
           <h2 id="budget-heading" className="sr-only">
             Calorie budget
           </h2>
-          <p className="font-display text-7xl leading-none font-semibold tracking-tight tabular">
+          <p className="text-[4.5rem] leading-none font-semibold tracking-[-0.04em] tabular">
             {fmt.format(Math.abs(remaining))}
           </p>
           <p className="mt-2 text-lg">
@@ -50,10 +50,10 @@ export function Today() {
             aria-valuemax={store.goal}
             aria-valuenow={Math.min(totals.kcal, store.goal)}
             aria-valuetext={`${fmt.format(totals.kcal)} of ${fmt.format(store.goal)} kcal eaten`}
-            className="mt-6 h-3 overflow-hidden rounded-full border border-line-strong bg-sunken"
+            className="mt-6 h-2 overflow-hidden rounded-full bg-sunk-2"
           >
             <div
-              className={`h-full rounded-full transition-[width] duration-500 ${over ? "bg-ink" : "bg-positive"}`}
+              className="h-full rounded-full bg-ink transition-[width] duration-500 ease-ui"
               style={{ width: `${progress}%` }}
             />
           </div>
@@ -62,7 +62,7 @@ export function Today() {
             <span>Goal {fmt.format(store.goal)}</span>
           </p>
 
-          <dl className="mt-6 grid grid-cols-3 divide-x divide-line rounded-(--radius-card) border border-line bg-surface text-center">
+          <dl className="mt-6 grid grid-cols-3 divide-x divide-line rounded-card bg-surface text-center">
             {(
               [
                 ["Protein", totals.protein],
@@ -70,8 +70,8 @@ export function Today() {
                 ["Fat", totals.fat],
               ] as const
             ).map(([label, grams]) => (
-              <div key={label} className="px-2 py-3">
-                <dt className="text-xs font-medium tracking-wide text-muted uppercase">{label}</dt>
+              <div key={label} className="px-2 py-4">
+                <dt className="text-[0.8125rem] font-medium text-muted">{label}</dt>
                 <dd className="mt-0.5 text-lg font-semibold tabular">{grams} g</dd>
               </div>
             ))}
@@ -79,17 +79,17 @@ export function Today() {
         </section>
 
         <section aria-labelledby="meals-heading" className="mt-10">
-          <h2 id="meals-heading" className="font-display text-2xl font-semibold">
+          <h2 id="meals-heading" className="t-section">
             Meals
           </h2>
 
           <div aria-live="polite" className="empty:hidden">
             {undo ? (
-              <p className="mt-3 flex items-center justify-between gap-3 rounded-(--radius-control) bg-ink px-4 py-2 text-sm text-paper">
+              <p className="mt-3 flex items-center justify-between gap-3 rounded-field bg-ink py-1 pr-2 pl-4 text-sm font-medium text-white">
                 Meal removed.
                 <button
                   type="button"
-                  className="min-h-11 px-2 font-semibold underline underline-offset-4 focus-visible:outline-paper"
+                  className="min-h-11 px-2 font-semibold underline underline-offset-4 focus-visible:outline-white"
                   onClick={() => {
                     addMeal(undo);
                     setUndo(null);
@@ -102,7 +102,7 @@ export function Today() {
           </div>
 
           {meals.length === 0 ? (
-            <div className="mt-4 rounded-(--radius-card) border border-dashed border-line-strong px-5 py-8 text-center">
+            <div className="mt-4 rounded-card bg-surface px-5 py-8 text-center">
               <p className="font-semibold">Nothing logged yet today</p>
               <p className="mx-auto mt-1 max-w-xs text-sm text-muted">
                 Photograph your plate before you eat. You check the portions, then it counts
@@ -130,7 +130,7 @@ export function Today() {
 
       <div className="pointer-events-none fixed inset-x-0 bottom-0 bg-gradient-to-t from-paper from-60% to-transparent pt-8 pb-[max(1.25rem,env(safe-area-inset-bottom))]">
         <div className="pointer-events-auto mx-auto w-full max-w-xl px-5 sm:px-6">
-          <LinkButton href="/scan" className="w-full text-lg">
+          <LinkButton href="/scan" className="w-full">
             <CameraIcon />
             Scan a meal
           </LinkButton>
@@ -148,23 +148,27 @@ function MealCard({ meal, onRemove }: { meal: Meal; onRemove: () => void }) {
   });
   const names = meal.items.map((i) => i.name).join(", ");
   return (
-    <li className="flex items-center gap-4 rounded-(--radius-card) border border-line bg-surface p-3 shadow-(--shadow-card)">
+    <li className="flex items-center gap-4 rounded-card bg-surface p-4">
       {meal.thumbnail ? (
         // eslint-disable-next-line @next/next/no-img-element -- local data URL, nothing to optimise
-        <img src={meal.thumbnail} alt="" className="size-16 shrink-0 rounded-xl object-cover" />
+        <img src={meal.thumbnail} alt="" className="size-16 shrink-0 rounded-2xl object-cover" />
       ) : (
-        <div aria-hidden className="size-16 shrink-0 rounded-xl bg-sunken" />
+        <div aria-hidden className="grid size-16 shrink-0 place-items-center rounded-2xl bg-sunk text-faint">
+          <svg viewBox="0 0 24 24" className="size-6" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+            <path d="M7 3v8a2 2 0 004 0V3M9 11v10M17 3c-2 2-2.5 5-2.5 8H17v10" />
+          </svg>
+        </div>
       )}
       <div className="min-w-0 flex-1">
         <p className="text-sm text-muted">{time}</p>
-        <p className="truncate font-medium">{names}</p>
-        <p className="font-semibold tabular">{fmt.format(totals.kcal)} kcal</p>
+        <p className="truncate font-semibold">{names}</p>
+        <p className="text-sm text-muted tabular">{fmt.format(totals.kcal)} kcal</p>
       </div>
       <button
         type="button"
         onClick={onRemove}
         aria-label={`Remove meal logged at ${time}: ${names}`}
-        className="grid size-11 shrink-0 place-items-center rounded-full text-muted hover:bg-sunken hover:text-ink"
+        className="grid size-11 shrink-0 place-items-center rounded-sq text-muted hover:bg-sunk hover:text-ink"
       >
         <svg aria-hidden viewBox="0 0 24 24" className="size-5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
           <path d="M6 6l12 12M18 6L6 18" />
@@ -180,8 +184,8 @@ function GoalEditor({ goal }: { goal: number }) {
   const [saved, setSaved] = useState(false);
 
   return (
-    <section aria-labelledby="goal-heading" className="mt-10 border-t border-line pt-6">
-      <h2 id="goal-heading" className="font-display text-2xl font-semibold">
+    <section aria-labelledby="goal-heading" className="mt-10">
+      <h2 id="goal-heading" className="t-section">
         Daily goal
       </h2>
       <form
@@ -213,13 +217,13 @@ function GoalEditor({ goal }: { goal: number }) {
             }}
             aria-invalid={error ? true : undefined}
             aria-describedby="goal-msg"
-            className="min-h-12 w-full min-w-0 rounded-(--radius-control) border border-line-strong bg-surface px-4 text-lg tabular aria-invalid:border-danger aria-invalid:border-2"
+            className="field min-h-14 w-full min-w-0 rounded-field bg-surface px-4 text-lg tabular"
           />
           <Button type="submit" variant="secondary" disabled={value === String(goal)}>
             Save
           </Button>
         </div>
-        <p id="goal-msg" aria-live="polite" className={`mt-2 min-h-5 text-sm ${error ? "font-medium text-danger" : "text-muted"}`}>
+        <p id="goal-msg" aria-live="polite" className={`mt-2 min-h-5 text-sm ${error ? "font-medium text-negative-ink" : "text-muted"}`}>
           {error ?? (saved ? "Goal saved." : "")}
         </p>
       </form>
@@ -233,7 +237,7 @@ function TodaySkeleton() {
       <p className="sr-only">Loading today’s log</p>
       <div className="skeleton h-4 w-40" />
       <div className="skeleton mt-4 h-16 w-48" />
-      <div className="skeleton mt-8 h-3 w-full" />
+      <div className="skeleton mt-8 h-2 w-full" />
       <div className="skeleton mt-8 h-20 w-full" />
       <div className="skeleton mt-10 h-24 w-full" />
     </main>

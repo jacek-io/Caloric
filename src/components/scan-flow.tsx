@@ -15,7 +15,7 @@ import {
 } from "@/lib/nutrition";
 import { addMeal } from "@/lib/store";
 import type { AnalyzeResponse, FoodItem } from "@/lib/types";
-import { Button, Notice } from "./ui";
+import { Button, Notice, textLink } from "./ui";
 
 type Photo = { upload: Blob; preview: string; thumbnail: string };
 
@@ -110,7 +110,7 @@ export function ScanFlow() {
       <header className="flex items-center justify-between pt-6">
         <Link
           href="/"
-          className="-ml-2 inline-flex min-h-11 items-center gap-1 rounded-lg px-2 font-medium hover:bg-sunken"
+          className="-ml-2 inline-flex min-h-11 items-center gap-1 rounded-sq px-2 font-medium hover:bg-surface"
         >
           <svg aria-hidden viewBox="0 0 24 24" className="size-5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
             <path d="M15 5l-7 7 7 7" />
@@ -123,7 +123,7 @@ export function ScanFlow() {
         <h1
           ref={headingRef}
           tabIndex={-1}
-          className="font-display text-4xl font-semibold tracking-tight focus-visible:outline-none"
+          className="t-page focus-visible:outline-none"
         >
           {title}
         </h1>
@@ -219,9 +219,11 @@ function Capture({
         fork, helps with portions.
       </p>
 
-      <div aria-hidden className="relative mt-6 grid aspect-[16/9] place-items-center rounded-(--radius-card) bg-ink text-paper">
-        <span className="absolute inset-5 rounded-xl border-2 border-dashed border-paper/40" />
-        <span className="size-24 rounded-full border-4 border-paper/70" />
+      <div aria-hidden className="mt-6 grid aspect-[16/9] place-items-center rounded-big bg-surface text-faint">
+        <svg viewBox="0 0 24 24" className="size-12" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+          <path d="M4 8h3l2-3h6l2 3h3v11H4z" />
+          <circle cx="12" cy="13" r="3.5" />
+        </svg>
       </div>
 
       {error ? (
@@ -255,15 +257,15 @@ function Capture({
       />
 
       <div className="mt-6 grid gap-3">
-        <Button className="text-lg" onClick={() => camera.current?.click()}>
+        <Button onClick={() => camera.current?.click()}>
           Take a photo
         </Button>
         <Button variant="secondary" onClick={() => library.current?.click()}>
           Choose from library
         </Button>
-        <Button variant="quiet" onClick={onManual}>
+        <button type="button" onClick={onManual} className={`${textLink} justify-center`}>
           Log without a photo
-        </Button>
+        </button>
       </div>
     </div>
   );
@@ -275,7 +277,7 @@ function PhotoFrame({ src }: { src: string }) {
     <img
       src={src}
       alt="The meal photo you took"
-      className="aspect-[4/3] w-full rounded-(--radius-card) bg-sunken object-cover"
+      className="aspect-[4/3] w-full rounded-big bg-sunk-2 object-cover"
     />
   );
 }
@@ -316,7 +318,7 @@ function Review({
           <button
             type="button"
             onClick={onRetake}
-            className="mt-1 min-h-11 text-sm font-semibold underline decoration-line-strong underline-offset-4 hover:decoration-ink"
+            className={`${textLink} mt-1 text-sm`}
           >
             Retake photo
           </button>
@@ -332,7 +334,7 @@ function Review({
         </div>
       ) : null}
 
-      <h2 className="mt-8 font-display text-2xl font-semibold">
+      <h2 className="mt-8 t-section">
         {items.length === 0 ? "No foods yet" : `${items.length} ${items.length === 1 ? "food" : "foods"}`}
       </h2>
 
@@ -369,18 +371,19 @@ function Review({
         {announce}
       </p>
 
-      <div className="fixed inset-x-0 bottom-0 border-t border-line bg-surface pt-3 pb-[max(1rem,env(safe-area-inset-bottom))]">
+      {/* On the page background, not white: white cards scroll underneath and there are no shadows to separate them. */}
+      <div className="fixed inset-x-0 bottom-0 bg-gradient-to-t from-paper from-80% to-transparent pt-10 pb-[max(1rem,env(safe-area-inset-bottom))]">
         <div className="mx-auto w-full max-w-xl px-5 sm:px-6">
           {saveError ? (
-            <p role="alert" className="mb-2 text-sm font-medium text-danger">
+            <p role="alert" className="mb-2 text-sm font-medium text-negative-ink">
               Couldn’t save: this browser’s storage is full or blocked. Free up space or leave
               private browsing, then try again.
             </p>
           ) : null}
           <div className="flex items-center justify-between gap-4">
             <div>
-              <p className="font-display text-3xl leading-none font-semibold tabular">
-                {fmt.format(totals.kcal)} <span className="font-sans text-base font-medium">kcal</span>
+              <p className="text-[1.75rem] leading-none font-semibold tracking-[-0.03em] tabular">
+                {fmt.format(totals.kcal)} <span className="text-base font-medium tracking-normal">kcal</span>
               </p>
               <p className="mt-1 text-sm text-muted tabular">
                 P {totals.protein} g · C {totals.carbs} g · F {totals.fat} g
@@ -412,7 +415,7 @@ function ItemRow({
   const step = (delta: number) => onChange({ grams: clampGrams(item.grams + delta) });
 
   return (
-    <li className="rounded-(--radius-card) border border-line bg-surface p-4 shadow-(--shadow-card)">
+    <li className="rounded-card bg-surface p-4">
       <div className="flex items-start gap-2">
         <div className="min-w-0 flex-1">
           <label htmlFor={`${uid}-name`} className="sr-only">
@@ -422,10 +425,10 @@ function ItemRow({
             id={`${uid}-name`}
             value={item.name}
             onChange={(e) => onChange({ name: e.target.value })}
-            className="-mx-2 min-h-11 w-[calc(100%+1rem)] rounded-lg border border-transparent bg-transparent px-2 text-lg font-semibold hover:border-line focus:border-line-strong focus:bg-paper"
+            className="field -mx-2 min-h-11 w-[calc(100%+1rem)] rounded-sq bg-transparent px-2 text-lg font-semibold tracking-[-0.01em] hover:bg-sunk"
           />
           {unsure ? (
-            <p id={`${uid}-unsure`} className="mt-1 inline-flex items-center gap-1.5 rounded-full bg-caution-bg px-2.5 py-0.5 text-sm font-medium text-caution-ink">
+            <p id={`${uid}-unsure`} className="mt-1 inline-flex items-center gap-1.5 rounded-full bg-warning-tint px-3 py-1 text-[0.8125rem] font-semibold text-ink">
               <svg aria-hidden viewBox="0 0 16 16" className="size-3.5" fill="currentColor">
                 <path d="M8 1l7 13H1L8 1zm-.75 5v4h1.5V6h-1.5zm0 5v1.5h1.5V11h-1.5z" />
               </svg>
@@ -437,7 +440,7 @@ function ItemRow({
           type="button"
           onClick={onRemove}
           aria-label={`Remove ${item.name}`}
-          className="-mr-1 grid size-11 shrink-0 place-items-center rounded-full text-muted hover:bg-sunken hover:text-ink"
+          className="-mr-1 grid size-11 shrink-0 place-items-center rounded-sq text-muted hover:bg-sunk hover:text-ink"
         >
           <svg aria-hidden viewBox="0 0 24 24" className="size-5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
             <path d="M6 6l12 12M18 6L6 18" />
@@ -446,7 +449,7 @@ function ItemRow({
       </div>
 
       <div className="mt-3 flex items-center justify-between gap-3">
-        <div role="group" aria-label={`Portion of ${item.name}`} className="flex items-center rounded-(--radius-control) border border-line-strong">
+        <div role="group" aria-label={`Portion of ${item.name}`} className="flex items-center rounded-field bg-sunk">
           <StepButton label={`10 grams less ${item.name}`} disabled={item.grams <= GRAMS_MIN} onClick={() => step(-10)}>
             <path d="M5 12h14" />
           </StepButton>
@@ -464,9 +467,9 @@ function ItemRow({
               if (text) onChange({ grams: clampGrams(Number(text)) });
             }}
             onBlur={() => setDraft(null)}
-            className="min-h-12 w-16 border-x border-line bg-transparent text-center text-lg font-semibold tabular"
+            className="field min-h-12 w-14 bg-transparent text-center text-lg font-semibold tabular"
           />
-          <span aria-hidden className="pr-1 pl-2 text-muted">
+          <span aria-hidden className="pr-1 text-muted">
             g
           </span>
           <StepButton label={`10 grams more ${item.name}`} disabled={item.grams >= GRAMS_MAX} onClick={() => step(10)}>
@@ -492,7 +495,7 @@ function StepButton({
       type="button"
       aria-label={label}
       {...props}
-      className="grid size-12 place-items-center rounded-(--radius-control) hover:bg-sunken active:bg-line disabled:cursor-not-allowed disabled:text-line-strong disabled:hover:bg-transparent"
+      className="grid size-12 place-items-center rounded-field hover:bg-sunk-2 disabled:cursor-not-allowed disabled:text-faint disabled:hover:bg-transparent"
     >
       <svg aria-hidden viewBox="0 0 24 24" className="size-5" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round">
         {children}
@@ -520,12 +523,12 @@ function AddItem({ onAdd }: { onAdd: (item: FoodItem) => void }) {
   }
 
   const field =
-    "mt-1.5 min-h-12 w-full rounded-(--radius-control) border border-line-strong bg-surface px-4 text-base aria-invalid:border-2 aria-invalid:border-danger";
+    "field mt-1.5 min-h-14 w-full rounded-field bg-sunk px-4 text-base";
 
   return (
     <form
       noValidate
-      className="mt-4 rounded-(--radius-card) border border-line-strong bg-surface p-4"
+      className="mt-4 rounded-card bg-surface p-4"
       onSubmit={(e) => {
         e.preventDefault();
         const form = e.currentTarget;
@@ -557,13 +560,13 @@ function AddItem({ onAdd }: { onAdd: (item: FoodItem) => void }) {
         setOpen(false);
       }}
     >
-      <h3 className="font-semibold">Add a food</h3>
+      <h3 className="text-lg font-semibold tracking-[-0.01em]">Add a food</h3>
       <div className="mt-3">
         <label htmlFor={`${uid}-n`} className="text-sm font-medium">
           Name
         </label>
         <input ref={nameRef} id={`${uid}-n`} name="name" autoComplete="off" aria-invalid={errors.name ? true : undefined} aria-describedby={errors.name ? `${uid}-ne` : undefined} className={field} />
-        {errors.name ? <p id={`${uid}-ne`} className="mt-1 text-sm font-medium text-danger">{errors.name}</p> : null}
+        {errors.name ? <p id={`${uid}-ne`} className="mt-1 text-sm font-medium text-negative-ink">{errors.name}</p> : null}
       </div>
       <div className="mt-3 grid grid-cols-2 gap-3">
         <div>
@@ -579,13 +582,13 @@ function AddItem({ onAdd }: { onAdd: (item: FoodItem) => void }) {
           <input id={`${uid}-k`} name="kcal" inputMode="numeric" aria-invalid={errors.kcal ? true : undefined} aria-describedby={errors.kcal ? `${uid}-ke` : undefined} className={`${field} tabular`} />
         </div>
       </div>
-      {errors.grams ? <p id={`${uid}-ge`} className="mt-1 text-sm font-medium text-danger">{errors.grams}</p> : null}
-      {errors.kcal ? <p id={`${uid}-ke`} className="mt-1 text-sm font-medium text-danger">{errors.kcal}</p> : null}
+      {errors.grams ? <p id={`${uid}-ge`} className="mt-1 text-sm font-medium text-negative-ink">{errors.grams}</p> : null}
+      {errors.kcal ? <p id={`${uid}-ke`} className="mt-1 text-sm font-medium text-negative-ink">{errors.kcal}</p> : null}
       <div className="mt-4 flex gap-3">
         <Button type="submit" className="flex-1">
           Add
         </Button>
-        <Button variant="secondary" onClick={() => setOpen(false)}>
+        <Button variant="sunk" onClick={() => setOpen(false)}>
           Cancel
         </Button>
       </div>

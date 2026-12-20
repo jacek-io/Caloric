@@ -1,50 +1,112 @@
 @import "tailwindcss";
 
-/* Tokens. Light theme only for now: warm paper, ink green, tomato accent.
-   Contrast (WCAG 2.2 AA): ink/paper 13.0, muted/paper 5.6, accent/paper 5.2,
-   white/accent 5.9, positive/paper 5.6. */
-@theme {
-  --color-paper: #f6f1e7;
-  --color-surface: #fffdf8;
-  --color-sunken: #ece5d6;
-  --color-ink: #1c2a22;
-  --color-muted: #55615a;
-  --color-line: #d9d0be;
-  --color-line-strong: #8a8474;
-  --color-accent: #b93a1e;
-  --color-accent-hover: #9c2f17;
-  --color-accent-press: #83260f;
-  --color-positive: #2f6b3f;
-  --color-caution-bg: #f3dfa8;
-  --color-caution-ink: #4a3600;
-  --color-danger: #a3271b;
-
-  --font-sans: var(--font-body), ui-sans-serif, system-ui, sans-serif;
-  --font-display: var(--font-display-face), ui-serif, Georgia, serif;
-
-  --radius-card: 1.25rem;
-  --radius-control: 0.875rem;
-  --shadow-card: 0 1px 0 rgb(28 42 34 / 0.04), 0 8px 24px -16px rgb(28 42 34 / 0.25);
-}
-
+/* Warm Neutral UI tokens, copied 1:1 from the style spec.
+   White elements sit on warm grey: no outlines, no shadows, no gradients.
+   Action is black; colour only carries meaning. */
 :root {
   color-scheme: light;
+
+  --bg: #eceae6;
+  --surface: #ffffff;
+  --sunk: #f3f1ee;
+  --sunk-2: #e2dfda;
+  --line: #e6e3de;
+  --ink: #161514;
+  --ink-2: #5e5a54; /* spec's darker variant, so secondary text passes 4.5:1 on --bg too */
+  --ink-3: #77736c;
+
+  --positive: #5a9e2c;
+  --positive-tint: #e6f1dc;
+  --positive-ink: #2f5e14;
+  --warning: #ee9a12;
+  --warning-tint: #fcefd6;
+  --warning-ink: #7a4a00;
+  --negative: #d93a30;
+  --negative-tint: #fadfdc;
+  --negative-ink: #9e241b;
+  --highlight: #ee9a12;
+
+  --r-sq: 16px;
+  --r-field: 18px;
+  --r-card: 24px;
+  --r-big: 32px;
+  --gutter: 20px;
+  --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+/* Tailwind utilities mapped onto the tokens above; components never hard-code values. */
+@theme inline {
+  --color-paper: var(--bg);
+  --color-surface: var(--surface);
+  --color-sunk: var(--sunk);
+  --color-sunk-2: var(--sunk-2);
+  --color-line: var(--line);
+  --color-ink: var(--ink);
+  --color-ink-hover: #2b2926;
+  --color-muted: var(--ink-2);
+  --color-faint: var(--ink-3);
+  --color-warning: var(--warning);
+  --color-warning-tint: var(--warning-tint);
+  --color-warning-ink: var(--warning-ink);
+  --color-negative: var(--negative);
+  --color-negative-ink: var(--negative-ink);
+
+  --font-sans: var(--font-body), ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+
+  --radius-sq: var(--r-sq);
+  --radius-field: var(--r-field);
+  --radius-card: var(--r-card);
+  --radius-big: var(--r-big);
+
+  --ease-ui: var(--ease);
 }
 
 body {
-  background: var(--color-paper);
-  color: var(--color-ink);
+  background: var(--bg);
+  color: var(--ink);
   font-family: var(--font-sans);
 }
 
 :focus-visible {
-  outline: 3px solid var(--color-ink);
+  outline: 3px solid var(--ink);
   outline-offset: 2px;
   border-radius: 6px;
 }
 
+/* Fields have no outline at rest; focus is a 2px inner ring. */
+.field:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: -2px;
+  border-radius: var(--r-field);
+}
+
+.field[aria-invalid="true"] {
+  outline: 2px solid var(--negative);
+  outline-offset: -2px;
+  border-radius: var(--r-field);
+}
+
 .tabular {
   font-variant-numeric: tabular-nums lining-nums;
+}
+
+.t-hero {
+  font-size: 2.5rem;
+  line-height: 1.04;
+  font-weight: 600;
+  letter-spacing: -0.035em;
+}
+.t-page {
+  font-size: 1.875rem;
+  line-height: 1.05;
+  font-weight: 600;
+  letter-spacing: -0.03em;
+}
+.t-section {
+  font-size: 1.375rem;
+  line-height: 1.2;
+  font-weight: 600;
+  letter-spacing: -0.02em;
 }
 
 @keyframes pulse-soft {
@@ -53,8 +115,8 @@ body {
   }
 }
 .skeleton {
-  background: var(--color-sunken);
-  border-radius: 0.5rem;
+  background: var(--sunk-2);
+  border-radius: var(--r-card);
   animation: pulse-soft 1.4s ease-in-out infinite;
 }
 
