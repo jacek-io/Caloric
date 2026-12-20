@@ -1,4 +1,5 @@
 import { analyzePhoto } from "@/lib/analyze-stub";
+import { defaultLocale, isLocale } from "@/lib/i18n";
 
 const MAX_BYTES = 5 * 1024 * 1024;
 
@@ -19,5 +20,7 @@ export async function POST(request: Request) {
   if (image.size > MAX_BYTES) {
     return Response.json({ error: "Photo is larger than 5 MB." }, { status: 413 });
   }
-  return Response.json(await analyzePhoto(image));
+  const lang = form.get("lang");
+  const locale = typeof lang === "string" && isLocale(lang) ? lang : defaultLocale;
+  return Response.json(await analyzePhoto(image, locale));
 }

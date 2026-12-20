@@ -1,15 +1,19 @@
 "use client";
 
 import { useState } from "react";
-import { fmt, isSameLocalDay, sumItems, sumMeals } from "@/lib/nutrition";
+import { LOCALE_COOKIE, localeNames, locales } from "@/lib/i18n";
+import { isSameLocalDay, sumItems, sumMeals } from "@/lib/nutrition";
 import { addMeal, removeMeal, setGoal, useStore } from "@/lib/store";
 import type { Meal } from "@/lib/types";
+import Link from "next/link";
+import { useI18n } from "./i18n";
 import { Button, LinkButton } from "./ui";
 
 const GOAL_MIN = 800;
 const GOAL_MAX = 6000;
 
 export function Today() {
+  const { locale, t, n, path } = useI18n();
   const store = useStore();
   const [undo, setUndo] = useState<Meal | null>(null);
 
@@ -26,30 +30,30 @@ export function Today() {
     <>
       <header className="pt-8">
         <p className="text-sm font-medium text-muted">
-          {now.toLocaleDateString("en", { weekday: "long", day: "numeric", month: "long" })}
+          {now.toLocaleDateString(locale, { weekday: "long", day: "numeric", month: "long" })}
         </p>
-        <h1 className="sr-only">Today</h1>
+        <h1 className="sr-only">{t.today.heading}</h1>
       </header>
 
       <main id="main" className="flex-1 pb-32">
         <section aria-labelledby="budget-heading" className="pt-3">
           <h2 id="budget-heading" className="sr-only">
-            Calorie budget
+            {t.today.budget}
           </h2>
           <p className="text-[4.5rem] leading-none font-semibold tracking-[-0.04em] tabular">
-            {fmt.format(Math.abs(remaining))}
+            {n(Math.abs(remaining))}
           </p>
           <p className="mt-2 text-lg">
-            {over ? "kcal over your goal" : "kcal left today"}
+            {over ? t.today.over : t.today.left}
           </p>
 
           <div
             role="progressbar"
-            aria-label="Calories eaten against daily goal"
+            aria-label={t.today.progressLabel}
             aria-valuemin={0}
             aria-valuemax={store.goal}
             aria-valuenow={Math.min(totals.kcal, store.goal)}
-            aria-valuetext={`${fmt.format(totals.kcal)} of ${fmt.format(store.goal)} kcal eaten`}
+            aria-valuetext={t.today.progressText(n(totals.kcal), n(store.goal))}
             className="mt-6 h-2 overflow-hidden rounded-full bg-sunk-2"
           >
             <div
@@ -58,16 +62,16 @@ export function Today() {
             />
           </div>
           <p className="mt-2 flex justify-between text-sm text-muted tabular">
-            <span>{fmt.format(totals.kcal)} eaten</span>
-            <span>Goal {fmt.format(store.goal)}</span>
+            <span>{t.today.eaten(n(totals.kcal))}</span>
+            <span>{t.today.goal(n(store.goal))}</span>
           </p>
 
           <dl className="mt-6 grid grid-cols-3 divide-x divide-line rounded-card bg-surface text-center">
             {(
               [
-                ["Protein", totals.protein],
-                ["Carbs", totals.carbs],
-                ["Fat", totals.fat],
+                [t.today.protein, totals.protein],
+                [t.today.carbs, totals.carbs],
+                [t.today.fat, totals.fat],
               ] as const
             ).map(([label, grams]) => (
               <div key={label} className="px-2 py-4">
@@ -80,13 +84,13 @@ export function Today() {
 
         <section aria-labelledby="meals-heading" className="mt-10">
           <h2 id="meals-heading" className="t-section">
-            Meals
+            {t.today.meals}
           </h2>
 
           <div aria-live="polite" className="empty:hidden">
             {undo ? (
               <p className="mt-3 flex items-center justify-between gap-3 rounded-field bg-ink py-1 pr-2 pl-4 text-sm font-medium text-white">
-                Meal removed.
+                {t.today.removed}
                 <button
                   type="button"
                   className="min-h-11 px-2 font-semibold underline underline-offset-4 focus-visible:outline-white"
@@ -95,7 +99,7 @@ export function Today() {
                     setUndo(null);
                   }}
                 >
-                  Undo
+                  {t.today.undo}
                 </button>
               </p>
             ) : null}
@@ -103,10 +107,9 @@ export function Today() {
 
           {meals.length === 0 ? (
             <div className="mt-4 rounded-card bg-surface px-5 py-8 text-center">
-              <p className="font-semibold">Nothing logged yet today</p>
+              <p className="font-semibold">{t.today.emptyTitle}</p>
               <p className="mx-auto mt-1 max-w-xs text-sm text-muted">
-                Photograph your plate before you eat. You check the portions, then it counts
-                toward today.
+                {t.today.emptyBody}
               </p>
             </div>
           ) : (
@@ -126,13 +129,37 @@ export function Today() {
         </section>
 
         <GoalEditor key={store.goal} goal={store.goal} />
+
+        <nav aria-labelledby="language-heading" className="mt-10">
+          <h2 id="language-heading" className="t-section">
+            {t.today.language}
+          </h2>
+          <ul className="mt-3 flex gap-2">
+            {locales.map((l) => (
+              <li key={l}>
+                <Link
+                  href={`/${l}`}
+                  lang={l}
+                  hrefLang={l}
+                  aria-current={l === locale ? "true" : undefined}
+                  onClick={() => {
+                    document.cookie = `${LOCALE_COOKIE}=${l}; path=/; max-age=31536000; samesite=lax`;
+                  }}
+                  className="inline-flex min-h-11 items-center rounded-full bg-surface px-4 text-sm font-medium transition-colors duration-150 hover:bg-sunk aria-[current]:bg-ink aria-[current]:text-white"
+                >
+                  {localeNames[l]}
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </nav>
       </main>
 
       <div className="pointer-events-none fixed inset-x-0 bottom-0 bg-gradient-to-t from-paper from-60% to-transparent pt-8 pb-[max(1.25rem,env(safe-area-inset-bottom))]">
         <div className="pointer-events-auto mx-auto w-full max-w-xl px-5 sm:px-6">
-          <LinkButton href="/scan" className="w-full">
+          <LinkButton href={path("/scan")} className="w-full">
             <CameraIcon />
-            Scan a meal
+            {t.today.scan}
           </LinkButton>
         </div>
       </div>
@@ -141,8 +168,9 @@ export function Today() {
 }
 
 function MealCard({ meal, onRemove }: { meal: Meal; onRemove: () => void }) {
+  const { locale, t, n } = useI18n();
   const totals = sumItems(meal.items);
-  const time = new Date(meal.loggedAt).toLocaleTimeString("en", {
+  const time = new Date(meal.loggedAt).toLocaleTimeString(locale, {
     hour: "numeric",
     minute: "2-digit",
   });
@@ -162,12 +190,12 @@ function MealCard({ meal, onRemove }: { meal: Meal; onRemove: () => void }) {
       <div className="min-w-0 flex-1">
         <p className="text-sm text-muted">{time}</p>
         <p className="truncate font-semibold">{names}</p>
-        <p className="text-sm text-muted tabular">{fmt.format(totals.kcal)} kcal</p>
+        <p className="text-sm text-muted tabular">{n(totals.kcal)} kcal</p>
       </div>
       <button
         type="button"
         onClick={onRemove}
-        aria-label={`Remove meal logged at ${time}: ${names}`}
+        aria-label={t.today.removeMeal(time, names)}
         className="grid size-11 shrink-0 place-items-center rounded-sq text-muted hover:bg-sunk hover:text-ink"
       >
         <svg aria-hidden viewBox="0 0 24 24" className="size-5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
@@ -179,6 +207,7 @@ function MealCard({ meal, onRemove }: { meal: Meal; onRemove: () => void }) {
 }
 
 function GoalEditor({ goal }: { goal: number }) {
+  const { t, n } = useI18n();
   const [value, setValue] = useState(String(goal));
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
@@ -186,25 +215,25 @@ function GoalEditor({ goal }: { goal: number }) {
   return (
     <section aria-labelledby="goal-heading" className="mt-10">
       <h2 id="goal-heading" className="t-section">
-        Daily goal
+        {t.today.goalHeading}
       </h2>
       <form
         noValidate
         className="mt-3"
         onSubmit={(e) => {
           e.preventDefault();
-          const n = Number(value);
-          if (!Number.isInteger(n) || n < GOAL_MIN || n > GOAL_MAX) {
+          const goalValue = Number(value);
+          if (!Number.isInteger(goalValue) || goalValue < GOAL_MIN || goalValue > GOAL_MAX) {
             setSaved(false);
-            setError(`Enter a whole number between ${fmt.format(GOAL_MIN)} and ${fmt.format(GOAL_MAX)}.`);
+            setError(t.today.goalError(n(GOAL_MIN), n(GOAL_MAX)));
             return;
           }
           setError(null);
-          setSaved(setGoal(n));
+          setSaved(setGoal(goalValue));
         }}
       >
         <label htmlFor="goal" className="text-sm font-medium">
-          Calories per day
+          {t.today.goalLabel}
         </label>
         <div className="mt-1.5 flex gap-3">
           <input
@@ -220,11 +249,11 @@ function GoalEditor({ goal }: { goal: number }) {
             className="field min-h-14 w-full min-w-0 rounded-field bg-surface px-4 text-lg tabular"
           />
           <Button type="submit" variant="secondary" disabled={value === String(goal)}>
-            Save
+            {t.today.save}
           </Button>
         </div>
         <p id="goal-msg" aria-live="polite" className={`mt-2 min-h-5 text-sm ${error ? "font-medium text-negative-ink" : "text-muted"}`}>
-          {error ?? (saved ? "Goal saved." : "")}
+          {error ?? (saved ? t.today.goalSaved : "")}
         </p>
       </form>
     </section>
@@ -232,9 +261,10 @@ function GoalEditor({ goal }: { goal: number }) {
 }
 
 function TodaySkeleton() {
+  const { t } = useI18n();
   return (
     <main id="main" aria-busy="true" className="flex-1 pt-8">
-      <p className="sr-only">Loading today’s log</p>
+      <p className="sr-only">{t.today.loading}</p>
       <div className="skeleton h-4 w-40" />
       <div className="skeleton mt-4 h-16 w-48" />
       <div className="skeleton mt-8 h-2 w-full" />

@@ -9,6 +9,7 @@ A mobile-first PWA for logging calories from a photo of your food: **scan → ch
 | Today view (budget, macros, meals, daily goal) | Working |
 | Scan flow (camera or library, review, edit portions, add/remove foods) | Working |
 | Food recognition | **Stubbed.** `/api/analyze` ignores the photo and returns one of three fixed plates |
+| Languages | English and Polish (`/en`, `/pl`), chosen from the browser language, switchable on the Today screen |
 | Storage | `localStorage` on the device only; no accounts, no sync |
 | Offline / service worker | Not built |
 | Dark theme | Not built |
@@ -26,9 +27,10 @@ Camera capture needs HTTPS (or `localhost`). To try it on a phone, use a tunnel 
 
 - `src/app/api/analyze/route.ts` validates the upload and calls the recogniser.
 - `src/lib/analyze-stub.ts` is the placeholder recogniser. Replace `analyzePhoto` with a real vision call and return the same `AnalyzeResponse` shape, with `source: "model"`.
+- `src/lib/i18n.ts` holds every UI string for both languages; `src/proxy.ts` redirects to the right language.
 - `src/lib/store.ts` is the only module that touches persistence.
 - `src/components/scan-flow.tsx` is the capture → analysing → review state machine.
-- `src/app/globals.css` holds the design tokens (colour, type, radius).
+- `src/app/globals.css` holds the Warm Neutral UI design tokens (colour, type, radius).
 
 ## Product notes
 

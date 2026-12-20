@@ -9,12 +9,12 @@ import {
   GRAMS_MIN,
   LOW_CONFIDENCE,
   clampGrams,
-  fmt,
   itemKcal,
   sumItems,
 } from "@/lib/nutrition";
 import { addMeal } from "@/lib/store";
 import type { AnalyzeResponse, FoodItem } from "@/lib/types";
+import { useI18n } from "./i18n";
 import { Button, Notice, textLink } from "./ui";
 
 type Photo = { upload: Blob; preview: string; thumbnail: string };
@@ -22,11 +22,12 @@ type Photo = { upload: Blob; preview: string; thumbnail: string };
 type Phase =
   | { name: "capture"; error?: string }
   | { name: "analysing"; photo: Photo }
-  | { name: "failed"; photo: Photo; message: string }
+  | { name: "failed"; photo: Photo; offline: boolean }
   | { name: "review"; photo: Photo | null; source: AnalyzeResponse["source"] | "manual" };
 
 export function ScanFlow() {
   const router = useRouter();
+  const { locale, t, path } = useI18n();
   const [phase, setPhase] = useState<Phase>({ name: "capture" });
   const [items, setItems] = useState<FoodItem[]>([]);
   const [saveError, setSaveError] = useState(false);
@@ -48,6 +49,7 @@ export function ScanFlow() {
     try {
       const body = new FormData();
       body.append("image", photo.upload, "meal.jpg");
+      body.append("lang", locale);
       const res = await fetch("/api/analyze", { method: "POST", body, signal: controller.signal });
       if (!res.ok) throw new Error(String(res.status));
       const data = (await res.json()) as AnalyzeResponse;
@@ -55,13 +57,7 @@ export function ScanFlow() {
       setPhase({ name: "review", photo, source: data.source });
     } catch {
       if (controller.signal.aborted) return;
-      setPhase({
-        name: "failed",
-        photo,
-        message: navigator.onLine
-          ? "The estimate didn’t come back. Your photo is still here."
-          : "You’re offline. Your photo is still here.",
-      });
+      setPhase({ name: "failed", photo, offline: !navigator.onLine });
     }
   }
 
@@ -70,10 +66,7 @@ export function ScanFlow() {
     try {
       await analyse(await preparePhoto(file));
     } catch {
-      setPhase({
-        name: "capture",
-        error: "That photo couldn’t be opened. Try a JPEG or PNG, or take a new one.",
-      });
+      setPhase({ name: "capture", error: t.scan.photoError });
     }
   }
 
@@ -93,29 +86,29 @@ export function ScanFlow() {
     setItems([]);
     setSaveError(false);
     setPhase({ name: "capture" });
-    router.push("/");
+    router.push(path("/"));
   }
 
   const title =
     phase.name === "capture"
-      ? "Scan a meal"
+      ? t.scan.titleCapture
       : phase.name === "analysing"
-        ? "Estimating…"
+        ? t.scan.titleAnalysing
         : phase.name === "failed"
-          ? "Couldn’t estimate"
-          : "Check the estimate";
+          ? t.scan.titleFailed
+          : t.scan.titleReview;
 
   return (
     <>
       <header className="flex items-center justify-between pt-6">
         <Link
-          href="/"
+          href={path("/")}
           className="-ml-2 inline-flex min-h-11 items-center gap-1 rounded-sq px-2 font-medium hover:bg-surface"
         >
           <svg aria-hidden viewBox="0 0 24 24" className="size-5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
             <path d="M15 5l-7 7 7 7" />
           </svg>
-          Today
+          {t.scan.back}
         </Link>
       </header>
 
@@ -143,8 +136,8 @@ export function ScanFlow() {
           <div className="mt-6">
             <PhotoFrame src={phase.photo.preview} />
             <div role="status" className="mt-6">
-              <p className="font-medium">Looking for foods and portion sizes</p>
-              <p className="text-sm text-muted">Usually a couple of seconds.</p>
+              <p className="font-medium">{t.scan.analysing}</p>
+              <p className="text-sm text-muted">{t.scan.analysingHint}</p>
             </div>
             <div aria-hidden className="mt-5 space-y-3">
               <div className="skeleton h-20" />
@@ -159,7 +152,7 @@ export function ScanFlow() {
                 setPhase({ name: "capture" });
               }}
             >
-              Cancel
+              {t.scan.cancel}
             </Button>
           </div>
         )}
@@ -168,10 +161,10 @@ export function ScanFlow() {
           <div className="mt-6">
             <PhotoFrame src={phase.photo.preview} />
             <div role="alert" className="mt-6">
-              <Notice tone="error" title={phase.message} />
+              <Notice tone="error" title={phase.offline ? t.scan.failedOffline : t.scan.failedOnline} />
             </div>
             <div className="mt-6 grid gap-3">
-              <Button onClick={() => analyse(phase.photo)}>Try again</Button>
+              <Button onClick={() => analyse(phase.photo)}>{t.scan.retry}</Button>
               <Button
                 variant="secondary"
                 onClick={() => {
@@ -179,7 +172,7 @@ export function ScanFlow() {
                   setPhase({ name: "review", photo: phase.photo, source: "manual" });
                 }}
               >
-                Enter foods myself
+                {t.scan.enterMyself}
               </Button>
             </div>
           </div>
@@ -210,13 +203,13 @@ function Capture({
   onFile: (file: File | undefined) => void;
   onManual: () => void;
 }) {
+  const { t } = useI18n();
   const camera = useRef<HTMLInputElement>(null);
   const library = useRef<HTMLInputElement>(null);
   return (
     <div className="mt-3 flex flex-1 flex-col">
       <p className="max-w-sm text-muted">
-        Shoot from above with the whole plate in frame. Something of known size next to it, like a
-        fork, helps with portions.
+        {t.scan.hint}
       </p>
 
       <div aria-hidden className="mt-6 grid aspect-[16/9] place-items-center rounded-big bg-surface text-faint">
@@ -258,13 +251,13 @@ function Capture({
 
       <div className="mt-6 grid gap-3">
         <Button onClick={() => camera.current?.click()}>
-          Take a photo
+          {t.scan.take}
         </Button>
         <Button variant="secondary" onClick={() => library.current?.click()}>
-          Choose from library
+          {t.scan.library}
         </Button>
         <button type="button" onClick={onManual} className={`${textLink} justify-center`}>
-          Log without a photo
+          {t.scan.manual}
         </button>
       </div>
     </div>
@@ -272,11 +265,12 @@ function Capture({
 }
 
 function PhotoFrame({ src }: { src: string }) {
+  const { t } = useI18n();
   return (
     // eslint-disable-next-line @next/next/no-img-element -- local data URL, nothing to optimise
     <img
       src={src}
-      alt="The meal photo you took"
+      alt={t.scan.photoAlt}
       className="aspect-[4/3] w-full rounded-big bg-sunk-2 object-cover"
     />
   );
@@ -299,6 +293,7 @@ function Review({
   onSave: () => void;
   onRetake: () => void;
 }) {
+  const { t, n } = useI18n();
   const totals = sumItems(items);
   const [announce, setAnnounce] = useState("");
   const update = (id: string, patch: Partial<FoodItem>) =>
@@ -307,9 +302,7 @@ function Review({
   return (
     <div className="mt-3">
       <p className="max-w-sm text-muted">
-        {source === "manual"
-          ? "Add what you ate. Weights are for the food as served."
-          : "Portions are the least reliable part. Adjust anything that looks off before you log it."}
+        {source === "manual" ? t.scan.introManual : t.scan.introEstimate}
       </p>
 
       {photo ? (
@@ -320,29 +313,26 @@ function Review({
             onClick={onRetake}
             className={`${textLink} mt-1 text-sm`}
           >
-            Retake photo
+            {t.scan.retake}
           </button>
         </div>
       ) : null}
 
       {source === "stub" ? (
         <div className="mt-4">
-          <Notice tone="caution" title="Sample data, not your photo">
-            Food recognition isn’t connected yet, so these items are a fixed example. Edit them to
-            match your plate.
+          <Notice tone="caution" title={t.scan.stubTitle}>
+            {t.scan.stubBody}
           </Notice>
         </div>
       ) : null}
 
       <h2 className="mt-8 t-section">
-        {items.length === 0 ? "No foods yet" : `${items.length} ${items.length === 1 ? "food" : "foods"}`}
+        {t.scan.count(items.length)}
       </h2>
 
       {items.length === 0 ? (
         <p className="mt-2 text-muted">
-          {source === "manual"
-            ? "Add the first one below."
-            : "Nothing was recognised in this photo. Add foods below or retake it."}
+          {source === "manual" ? t.scan.emptyManual : t.scan.emptyEstimate}
         </p>
       ) : (
         <ul className="mt-4 space-y-3">
@@ -353,7 +343,7 @@ function Review({
               onChange={(patch) => update(item.id, patch)}
               onRemove={() => {
                 setItems((list) => list.filter((i) => i.id !== item.id));
-                setAnnounce(`${item.name} removed.`);
+                setAnnounce(t.scan.announceRemoved(item.name));
               }}
             />
           ))}
@@ -363,7 +353,7 @@ function Review({
       <AddItem
         onAdd={(item) => {
           setItems((list) => [...list, item]);
-          setAnnounce(`${item.name} added, ${itemKcal(item)} kcal.`);
+          setAnnounce(t.scan.announceAdded(item.name, itemKcal(item)));
         }}
       />
 
@@ -376,21 +366,20 @@ function Review({
         <div className="mx-auto w-full max-w-xl px-5 sm:px-6">
           {saveError ? (
             <p role="alert" className="mb-2 text-sm font-medium text-negative-ink">
-              Couldn’t save: this browser’s storage is full or blocked. Free up space or leave
-              private browsing, then try again.
+              {t.scan.saveError}
             </p>
           ) : null}
           <div className="flex items-center justify-between gap-4">
             <div>
               <p className="text-[1.75rem] leading-none font-semibold tracking-[-0.03em] tabular">
-                {fmt.format(totals.kcal)} <span className="text-base font-medium tracking-normal">kcal</span>
+                {n(totals.kcal)} <span className="text-base font-medium tracking-normal">kcal</span>
               </p>
               <p className="mt-1 text-sm text-muted tabular">
-                P {totals.protein} g · C {totals.carbs} g · F {totals.fat} g
+                {t.scan.macros(totals.protein, totals.carbs, totals.fat)}
               </p>
             </div>
             <Button disabled={items.length === 0} onClick={onSave} className="shrink-0">
-              Log meal
+              {t.scan.log}
             </Button>
           </div>
         </div>
@@ -408,6 +397,7 @@ function ItemRow({
   onChange: (patch: Partial<FoodItem>) => void;
   onRemove: () => void;
 }) {
+  const { t, n } = useI18n();
   const uid = useId();
   const unsure = item.confidence !== undefined && item.confidence < LOW_CONFIDENCE;
   // Keep the raw text while typing so the field can be empty mid-edit; commit a clamped number on blur.
@@ -419,7 +409,7 @@ function ItemRow({
       <div className="flex items-start gap-2">
         <div className="min-w-0 flex-1">
           <label htmlFor={`${uid}-name`} className="sr-only">
-            Food name
+            {t.scan.foodName}
           </label>
           <input
             id={`${uid}-name`}
@@ -432,14 +422,14 @@ function ItemRow({
               <svg aria-hidden viewBox="0 0 16 16" className="size-3.5" fill="currentColor">
                 <path d="M8 1l7 13H1L8 1zm-.75 5v4h1.5V6h-1.5zm0 5v1.5h1.5V11h-1.5z" />
               </svg>
-              Not sure about this one
+              {t.scan.unsure}
             </p>
           ) : null}
         </div>
         <button
           type="button"
           onClick={onRemove}
-          aria-label={`Remove ${item.name}`}
+          aria-label={t.scan.remove(item.name)}
           className="-mr-1 grid size-11 shrink-0 place-items-center rounded-sq text-muted hover:bg-sunk hover:text-ink"
         >
           <svg aria-hidden viewBox="0 0 24 24" className="size-5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
@@ -449,12 +439,12 @@ function ItemRow({
       </div>
 
       <div className="mt-3 flex items-center justify-between gap-3">
-        <div role="group" aria-label={`Portion of ${item.name}`} className="flex items-center rounded-field bg-sunk">
-          <StepButton label={`10 grams less ${item.name}`} disabled={item.grams <= GRAMS_MIN} onClick={() => step(-10)}>
+        <div role="group" aria-label={t.scan.portion(item.name)} className="flex items-center rounded-field bg-sunk">
+          <StepButton label={t.scan.less(item.name)} disabled={item.grams <= GRAMS_MIN} onClick={() => step(-10)}>
             <path d="M5 12h14" />
           </StepButton>
           <label htmlFor={`${uid}-grams`} className="sr-only">
-            Grams of {item.name}
+            {t.scan.grams(item.name)}
           </label>
           <input
             id={`${uid}-grams`}
@@ -472,12 +462,12 @@ function ItemRow({
           <span aria-hidden className="pr-1 text-muted">
             g
           </span>
-          <StepButton label={`10 grams more ${item.name}`} disabled={item.grams >= GRAMS_MAX} onClick={() => step(10)}>
+          <StepButton label={t.scan.more(item.name)} disabled={item.grams >= GRAMS_MAX} onClick={() => step(10)}>
             <path d="M5 12h14M12 5v14" />
           </StepButton>
         </div>
         <p className="text-right">
-          <span className="text-xl font-semibold tabular">{fmt.format(itemKcal(item))}</span>{" "}
+          <span className="text-xl font-semibold tabular">{n(itemKcal(item))}</span>{" "}
           <span className="text-sm text-muted">kcal</span>
         </p>
       </div>
@@ -505,6 +495,7 @@ function StepButton({
 }
 
 function AddItem({ onAdd }: { onAdd: (item: FoodItem) => void }) {
+  const { t, n } = useI18n();
   const uid = useId();
   const [open, setOpen] = useState(false);
   const [errors, setErrors] = useState<{ name?: string; grams?: string; kcal?: string }>({});
@@ -517,7 +508,7 @@ function AddItem({ onAdd }: { onAdd: (item: FoodItem) => void }) {
   if (!open) {
     return (
       <Button variant="secondary" className="mt-4 w-full" onClick={() => setOpen(true)}>
-        Add a food
+        {t.scan.addFood}
       </Button>
     );
   }
@@ -537,11 +528,11 @@ function AddItem({ onAdd }: { onAdd: (item: FoodItem) => void }) {
         const grams = Number(data.get("grams"));
         const kcal = Number(data.get("kcal"));
         const next: typeof errors = {};
-        if (!name) next.name = "Enter a name, for example “Greek yoghurt”.";
+        if (!name) next.name = t.scan.errName;
         if (!Number.isFinite(grams) || grams < GRAMS_MIN || grams > GRAMS_MAX)
-          next.grams = `Enter a weight from ${GRAMS_MIN} to ${fmt.format(GRAMS_MAX)} g.`;
+          next.grams = t.scan.errGrams(n(GRAMS_MIN), n(GRAMS_MAX));
         if (data.get("kcal") === "" || !Number.isFinite(kcal) || kcal < 0 || kcal > 900)
-          next.kcal = "Enter calories per 100 g, from 0 to 900. It’s on the nutrition label.";
+          next.kcal = t.scan.errKcal;
         setErrors(next);
         const firstInvalid = (["name", "grams", "kcal"] as const).find((k) => next[k]);
         if (firstInvalid) {
@@ -560,10 +551,10 @@ function AddItem({ onAdd }: { onAdd: (item: FoodItem) => void }) {
         setOpen(false);
       }}
     >
-      <h3 className="text-lg font-semibold tracking-[-0.01em]">Add a food</h3>
+      <h3 className="text-lg font-semibold tracking-[-0.01em]">{t.scan.addFood}</h3>
       <div className="mt-3">
         <label htmlFor={`${uid}-n`} className="text-sm font-medium">
-          Name
+          {t.scan.name}
         </label>
         <input ref={nameRef} id={`${uid}-n`} name="name" autoComplete="off" aria-invalid={errors.name ? true : undefined} aria-describedby={errors.name ? `${uid}-ne` : undefined} className={field} />
         {errors.name ? <p id={`${uid}-ne`} className="mt-1 text-sm font-medium text-negative-ink">{errors.name}</p> : null}
@@ -571,13 +562,13 @@ function AddItem({ onAdd }: { onAdd: (item: FoodItem) => void }) {
       <div className="mt-3 grid grid-cols-2 gap-3">
         <div>
           <label htmlFor={`${uid}-g`} className="text-sm font-medium">
-            Weight (g)
+            {t.scan.weight}
           </label>
           <input id={`${uid}-g`} name="grams" inputMode="numeric" defaultValue="100" aria-invalid={errors.grams ? true : undefined} aria-describedby={errors.grams ? `${uid}-ge` : undefined} className={`${field} tabular`} />
         </div>
         <div>
           <label htmlFor={`${uid}-k`} className="text-sm font-medium">
-            kcal per 100 g
+            {t.scan.kcalPer100}
           </label>
           <input id={`${uid}-k`} name="kcal" inputMode="numeric" aria-invalid={errors.kcal ? true : undefined} aria-describedby={errors.kcal ? `${uid}-ke` : undefined} className={`${field} tabular`} />
         </div>
@@ -586,10 +577,10 @@ function AddItem({ onAdd }: { onAdd: (item: FoodItem) => void }) {
       {errors.kcal ? <p id={`${uid}-ke`} className="mt-1 text-sm font-medium text-negative-ink">{errors.kcal}</p> : null}
       <div className="mt-4 flex gap-3">
         <Button type="submit" className="flex-1">
-          Add
+          {t.scan.add}
         </Button>
         <Button variant="sunk" onClick={() => setOpen(false)}>
-          Cancel
+          {t.scan.cancel}
         </Button>
       </div>
     </form>

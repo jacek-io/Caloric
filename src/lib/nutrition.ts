@@ -45,5 +45,3 @@ export function clampGrams(n: number): number {
   if (!Number.isFinite(n)) return GRAMS_MIN;
   return Math.min(GRAMS_MAX, Math.max(GRAMS_MIN, Math.round(n)));
 }
-
-export const fmt = new Intl.NumberFormat("en");

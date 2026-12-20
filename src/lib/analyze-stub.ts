@@ -1,3 +1,4 @@
+import type { Locale } from "./i18n";
 import type { AnalyzeResponse } from "./types";
 
 type StubItem = AnalyzeResponse["items"][number];
@@ -26,7 +27,24 @@ const PLATES: StubItem[][] = [
   ],
 ];
 
-export async function analyzePhoto(image: Blob): Promise<AnalyzeResponse> {
+const PL_NAMES: Record<string, string> = {
+  "Grilled chicken breast": "Grillowana pierś z kurczaka",
+  "Basmati rice, cooked": "Ryż basmati, ugotowany",
+  "Steamed broccoli": "Brokuły na parze",
+  "Olive oil": "Oliwa z oliwek",
+  "Sourdough toast": "Tost z chleba na zakwasie",
+  "Avocado": "Awokado",
+  "Poached egg": "Jajko w koszulce",
+  "Spaghetti, cooked": "Spaghetti, ugotowane",
+  "Tomato and beef ragù": "Ragù wołowe z pomidorami",
+  "Parmesan, grated": "Parmezan, tarty",
+};
+
+export async function analyzePhoto(image: Blob, locale: Locale): Promise<AnalyzeResponse> {
   await new Promise((r) => setTimeout(r, 1200)); // stand-in for model latency
-  return { source: "stub", items: PLATES[image.size % PLATES.length] };
+  const items = PLATES[image.size % PLATES.length];
+  return {
+    source: "stub",
+    items: locale === "pl" ? items.map((i) => ({ ...i, name: PL_NAMES[i.name] ?? i.name })) : items,
+  };
 }
