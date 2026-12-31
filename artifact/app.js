@@ -150,11 +150,22 @@ function calcResult(c) {
 }
 
 /** Macro targets follow the goal: 20% of energy from protein, 50% carbs, 30% fat (4, 4 and 9 kcal per g). */
-const macroTargets = (goal) => ({
-  protein: Math.round((goal * 0.2) / 4),
-  carbs: Math.round((goal * 0.5) / 4),
-  fat: Math.round((goal * 0.3) / 9),
-});
+const MACROS = ["protein", "carbs", "fat"];
+const SPLIT = { protein: 20, carbs: 50, fat: 30 };
+const KCAL_PER_G = { protein: 4, carbs: 4, fat: 9 };
+const macroTargets = (goal) =>
+  Object.fromEntries(MACROS.map((key) => [key, Math.round((goal * SPLIT[key]) / 100 / KCAL_PER_G[key])]));
+/** Same band as calories: within 10% of the target counts as on target. */
+const macroState = (grams, target) => (grams < target * 0.9 ? "under" : grams > target * 1.1 ? "over" : "on");
+/** Share of the day's energy from each macro, in whole percent that add up to 100. */
+function macroShares(totals) {
+  const energy = MACROS.map((key) => totals[key] * KCAL_PER_G[key]);
+  const sum = energy.reduce((a, b) => a + b, 0);
+  if (!sum) return null;
+  const protein = Math.round((energy[0] / sum) * 100);
+  const carbs = Math.round((energy[1] / sum) * 100);
+  return { protein, carbs, fat: Math.max(0, 100 - protein - carbs) };
+}
 
 /* ---------- state ---------- */
 
@@ -241,15 +252,61 @@ function ring(eaten, goal) {
 }
 
 /** Macros against targets, so the grams have a reference. Each meter is labelled; colour is never the only cue. */
+/**
+ * Two questions, two charts. Balance: one stacked bar of where the calories came from, with ticks at the target split.
+ * Amounts: one bar per macro on a shared scale, with a marker at its target so over and under both show.
+ */
 function macroCard(totals, goal) {
   const d = t().today;
   const targets = macroTargets(goal);
-  return `<div class="card macro-card"><dl class="macros">${["protein", "carbs", "fat"]
-    .map(
-      (key) => `<div class="seg-${key}" style="--fill:${Math.min(100, (totals[key] / targets[key]) * 100)}%"><dt>${esc(d[key])}</dt>
-        <dd class="tabular" aria-label="${esc(d.macroOf(totals[key], targets[key]))}">${totals[key]} <span>/ ${targets[key]} g</span></dd></div>`,
-    )
-    .join("")}</dl></div>`;
+  const shares = macroShares(totals);
+  const SCALE = 1.25; // the bar runs to 125% of the target, so the marker sits at 80%
+  const balance = shares
+    ? `<div class="balance-bar" role="img" aria-label="${esc(d.balanceLabel(shares.protein, shares.carbs, shares.fat))}">
+        ${MACROS.map((key) => (shares[key] ? `<span class="seg-${key}" style="flex-grow:${shares[key]}"></span>` : "")).join("")}
+        <i style="left:${SPLIT.protein}%"></i><i style="left:${SPLIT.protein + SPLIT.carbs}%"></i>
+      </div>
+      <ul class="balance-legend" aria-hidden="true">${MACROS.map(
+        (key) => `<li class="seg-${key}"><span class="swatch"></span>${esc(d[key])} <b class="tabular">${shares[key]}%</b></li>`,
+      ).join("")}</ul>`
+    : `<div class="balance-bar is-empty" aria-hidden="true"><i style="left:${SPLIT.protein}%"></i><i style="left:${SPLIT.protein + SPLIT.carbs}%"></i></div>
+      <p class="small muted">${esc(d.balanceEmpty)}</p>`;
+  return `<div class="card macro-card">
+    <div class="balance">
+      <p class="balance-head"><span>${esc(d.balance)}</span><span class="small muted tabular">${esc(d.balanceTarget(SPLIT.protein, SPLIT.carbs, SPLIT.fat))}</span></p>
+      ${balance}
+    </div>
+    <dl class="amounts">${MACROS.map((key) => {
+      const state = macroState(totals[key], targets[key]);
+      return `<div class="seg-${key}" style="--fill:${Math.min(100, (totals[key] / (targets[key] * SCALE)) * 100)}%;--mark:${100 / SCALE}%">
+        <dt>${esc(d[key])}</dt>
+        <dd class="tabular">${totals[key]} <span>/ ${targets[key]} g</span><span class="sr-only">, ${esc(d.macroState[state])}</span></dd>
+        <span class="amount-bar" aria-hidden="true"></span></div>`;
+    }).join("")}</dl></div>`;
+}
+
+/** Days across, macros down: which days landed near each target. Shape carries the state, colour only names the macro. */
+function macroMatrix(days, goal) {
+  const d = t().today;
+  const targets = macroTargets(goal);
+  const cell = (day, key) => {
+    if (!day.logged) return `<td><span class="cell is-none" aria-hidden="true"></span><span class="sr-only">${esc(d.macroState.none)}</span></td>`;
+    const grams = day.totals[key];
+    const state = macroState(grams, targets[key]);
+    return `<td><span class="cell is-${state}" style="--fill:${Math.min(100, Math.max(8, (grams / targets[key]) * 100))}%" aria-hidden="true"></span><span class="sr-only">${esc(d.matrixCell(grams, targets[key], d.macroState[state]))}</span></td>`;
+  };
+  return `<h3 class="matrix-h">${esc(d.matrixHeading)}</h3>
+    <table class="matrix"><caption class="sr-only">${esc(d.matrixCaption)}</caption>
+      <thead><tr><td></td>${days
+        .map((day) => `<th scope="col"><span aria-hidden="true">${esc(day.date.toLocaleDateString(state.locale, { weekday: "narrow" }))}</span><span class="sr-only">${esc(longDate(day.date))}</span></th>`)
+        .join("")}</tr></thead>
+      <tbody>${MACROS.map((key) => `<tr class="seg-${key}"><th scope="row">${esc(d[key])}</th>${days.map((day) => cell(day, key)).join("")}</tr>`).join("")}</tbody>
+    </table>
+    <ul class="matrix-key small muted" aria-hidden="true">
+      <li><span class="cell is-under" style="--fill:45%"></span>${esc(d.matrixKey.under)}</li>
+      <li><span class="cell is-on" style="--fill:100%"></span>${esc(d.matrixKey.on)}</li>
+      <li><span class="cell is-over" style="--fill:100%"></span>${esc(d.matrixKey.over)}</li>
+    </ul>`;
 }
 
 /** Last 7 days. The target is a band (goal ±10%), not a ceiling. Every bar links to its day. */
@@ -260,7 +317,8 @@ function weekSection(store) {
   const days = Array.from({ length: 7 }, (_, i) => {
     const date = new Date(today.getFullYear(), today.getMonth(), today.getDate() - (6 - i));
     const meals = store.meals.filter((m) => isSameLocalDay(m.loggedAt, date));
-    return { date, key: dayKey(date), logged: meals.length > 0, kcal: sumMeals(meals).kcal };
+    const totals = sumMeals(meals);
+    return { date, key: dayKey(date), logged: meals.length > 0, kcal: totals.kcal, totals };
   });
   const heading = `<h2 id="week-h" class="t-section">${esc(d.weekHeading)}</h2>`;
   if (!days.some((day) => day.logged))
@@ -305,6 +363,7 @@ function weekSection(store) {
       </dl>`
           : `<p class="week-soon small muted">${esc(d.weekSoon)}</p>`
       }
+      ${macroMatrix(days, store.goal)}
     </div></section>`;
 }
 

@@ -196,6 +196,45 @@ main { flex: 1; }
   .macros > div::after { grid-column: 1 / -1; margin-top: 6px; }
   .macros dd { margin-top: 0; }
 }
+/* Balance: where the day's calories came from, against the target split */
+.balance-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; font-size: 0.8125rem; font-weight: 500; color: var(--ink-2); }
+.balance-bar { position: relative; display: flex; gap: 2px; height: 14px; margin: 10px 0 14px; }
+.balance-bar > span { min-width: 4px; background: var(--hue); }
+.balance-bar > span:first-of-type { border-radius: var(--r-pill) 0 0 var(--r-pill); }
+.balance-bar > span:last-of-type { border-radius: 0 var(--r-pill) var(--r-pill) 0; }
+.balance-bar > span:only-of-type { border-radius: var(--r-pill); }
+.balance-bar.is-empty { border-radius: var(--r-pill); background: var(--sunk-2); }
+/* Target ticks stand proud of the bar, so they read on any segment colour */
+.balance-bar > i { position: absolute; top: -4px; bottom: -4px; width: 2px; margin-left: -1px; border-radius: 1px; background: var(--ink); }
+.balance-legend { display: flex; flex-wrap: wrap; gap: 4px 16px; list-style: none; font-size: 0.8125rem; color: var(--ink-2); }
+.balance-legend li { white-space: nowrap; }
+.balance-legend b { font-weight: 600; color: var(--ink); }
+/* Amounts: one bar per macro, marker at the target, room to the right for going over */
+.amounts { display: grid; gap: 14px; margin-top: 20px; padding-top: 18px; border-top: 1px solid var(--line); }
+.amounts > div { display: grid; grid-template-columns: 1fr auto; align-items: baseline; row-gap: 6px; }
+.amounts dt { font-size: 0.875rem; font-weight: 500; }
+.amounts dd { font-size: 0.875rem; font-weight: 600; white-space: nowrap; }
+.amounts dd span { font-weight: 400; color: var(--ink-2); }
+.amount-bar {
+  position: relative; grid-column: 1 / -1; height: 8px; border-radius: var(--r-pill);
+  background: linear-gradient(to right, var(--hue) var(--fill), var(--sunk-2) var(--fill));
+}
+.amount-bar::after { content: ""; position: absolute; left: var(--mark); top: -4px; bottom: -4px; width: 2px; margin-left: -1px; border-radius: 1px; background: var(--ink); }
+/* Week matrix: days across, macros down */
+.matrix-h { margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--line); font-size: 0.9375rem; font-weight: 600; }
+.matrix { width: 100%; margin-top: 8px; border-collapse: collapse; table-layout: fixed; }
+.matrix thead td { width: 6.4rem; } /* fits "Węglowodany" at 320 px */
+.matrix th[scope="col"] { padding-bottom: 6px; font-size: 0.75rem; font-weight: 500; color: var(--ink-2); text-align: center; }
+.matrix th[scope="row"] { padding: 5px 6px 5px 0; font-size: 0.8125rem; letter-spacing: -0.01em; font-weight: 500; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.matrix td { padding: 5px 0; text-align: center; vertical-align: bottom; }
+/* A cell is a small meter. Under: partly filled. On target: full. Over: full with a cap above. No meals: a dash. */
+.cell { position: relative; display: inline-block; width: 10px; height: 22px; margin-top: 7px; border-radius: 3px; vertical-align: bottom;
+  background: linear-gradient(to top, var(--hue, var(--ink-2)) var(--fill), var(--sunk-2) var(--fill)); }
+.cell.is-over::before { content: ""; position: absolute; left: 0; right: 0; top: -6px; height: 3px; border-radius: 2px; background: var(--hue, var(--ink-2)); }
+.cell.is-none { height: 2px; margin-bottom: 10px; background: var(--sunk-2); }
+.matrix-key { display: flex; flex-wrap: wrap; gap: 4px 16px; margin-top: 10px; list-style: none; }
+.matrix-key li { display: inline-flex; align-items: flex-end; gap: 6px; }
+.matrix-key .cell { height: 14px; margin-top: 6px; }
 .seg-protein { --hue: var(--protein); }
 .seg-carbs { --hue: var(--carbs); }
 .seg-fat { --hue: var(--fat); }
@@ -378,6 +417,8 @@ main { flex: 1; }
   .col-bar, .swatch { background: Highlight; forced-color-adjust: none; }
   .col-bar.is-empty { background: GrayText; }
   .band { outline: 1px dashed GrayText; }
+  .balance-bar > span, .amount-bar, .cell { forced-color-adjust: none; }
+  .balance-bar > span { outline: 1px solid CanvasText; }
   .macros > div::after { forced-color-adjust: none; background: linear-gradient(to right, Highlight var(--fill), Canvas var(--fill)); outline: 1px solid CanvasText; }
   .action-bar { background: Canvas; }
 }
