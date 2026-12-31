@@ -214,23 +214,41 @@ const notice = (tone, title, body = "") =>
 
 /* ---------- figures ---------- */
 
-const RING_R = 92;
-const RING_C = 2 * Math.PI * RING_R;
 
 /** Calorie ring. Arc and number say the same thing: how much is eaten. Past the goal, a second lap starts in a darker step. */
-function ring(eaten, goal) {
+/**
+ * The day as a segmented ring: one segment per meal of the day, sized by its calories, and a neutral segment for what is left.
+ * Over the goal the ring is simply full and the segments share it; the line under the ring says by how much.
+ */
+function ring(eaten, goal, meals) {
   const d = t().today;
-  const share = Math.min(1, eaten / goal);
-  const over = eaten > goal ? Math.min(1, (eaten - goal) / goal) : 0;
-  const arc = (cls, part) =>
-    `<circle class="${cls}" cx="104" cy="104" r="${RING_R}" stroke-dasharray="${RING_C}" stroke-dashoffset="${RING_C * (1 - part)}" transform="rotate(-90 104 104)"/>`;
+  const R = 86;
+  const WIDTH = 28;
+  const CAP = WIDTH / 2 / R; // a round end adds this much angle on each side
+  const GAP = 0.09; // radians of clear space between segments
+  const parts = SLOTS.map((slot) => ({ cls: `ring-seg slot-${slot}`, kcal: sumMeals(meals.filter((m) => slotOf(m) === slot)).kcal })).filter((part) => part.kcal > 0);
+  if (eaten < goal) parts.push({ cls: "ring-track", kcal: goal - eaten });
+  const total = parts.reduce((a, part) => a + part.kcal, 0);
+  const point = (angle) => `${(104 + R * Math.sin(angle)).toFixed(2)} ${(104 - R * Math.cos(angle)).toFixed(2)}`;
+  let at = 0;
+  const arcs =
+    parts.length === 1
+      ? `<circle class="${parts[0].cls}" cx="104" cy="104" r="${R}"/>`
+      : parts
+          .map((part) => {
+            const sweep = (part.kcal / total) * Math.PI * 2;
+            const inset = CAP + GAP / 2;
+            // A very small meal still shows, as a dot.
+            const from = sweep > inset * 2 ? at + inset : at + sweep / 2 - 0.005;
+            const to = sweep > inset * 2 ? at + sweep - inset : at + sweep / 2 + 0.005;
+            at += sweep;
+            return `<path class="${part.cls}" d="M${point(from)}A${R} ${R} 0 ${to - from > Math.PI ? 1 : 0} 1 ${point(to)}"/>`;
+          })
+          .join("");
   return `<div class="card ring-card">
     <div class="ring" role="progressbar" aria-label="${esc(d.progressLabel)}" aria-valuemin="0" aria-valuemax="${goal}"
       aria-valuenow="${Math.min(eaten, goal)}" aria-valuetext="${esc(d.progressText(n(eaten), n(goal)))}">
-      <svg viewBox="0 0 208 208" aria-hidden="true">
-        <circle class="ring-track" cx="104" cy="104" r="${RING_R}"/>
-        ${share > 0 ? arc("ring-fill", share) : ""}${over > 0 ? arc("ring-over", over) : ""}
-      </svg>
+      <svg viewBox="0 0 208 208" aria-hidden="true">${arcs}</svg>
       <div class="ring-center">
         <p class="hero-number tabular">${n(eaten)}</p>
         <p class="hero-label tabular">${esc(d.ofGoal(n(goal)))}</p>
@@ -421,7 +439,7 @@ function todayView() {
   const mealGroups = SLOTS.map((slot) => {
     const inSlot = meals.filter((m) => slotOf(m) === slot);
     if (!inSlot.length) return "";
-    return `<h3 class="slot-head"><span>${esc(d.slots[slot])}</span><span class="small muted tabular">${n(sumMeals(inSlot).kcal)} kcal</span></h3>
+    return `<h3 class="slot-head"><span><i class="slot-dot slot-${slot}" aria-hidden="true"></i>${esc(d.slots[slot])}</span><span class="small muted tabular">${n(sumMeals(inSlot).kcal)} kcal</span></h3>
       <ul class="list">${inSlot.map(mealCard).join("")}</ul>`;
   }).join("");
 
@@ -442,7 +460,7 @@ function todayView() {
       ${pendingCard()}`
     : `<section aria-labelledby="budget-h">
         <h2 id="budget-h" class="sr-only">${esc(d.budget)}</h2>
-        ${ring(totals.kcal, store.goal)}
+        ${ring(totals.kcal, store.goal, meals)}
         ${macroCard(totals, store.goal)}
       </section>
       ${pendingCard()}
