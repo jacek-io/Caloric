@@ -1,5 +1,10 @@
+import Anthropic from "@anthropic-ai/sdk";
 import { analyzePhoto } from "@/lib/analyze-stub";
 import { defaultLocale, isLocale } from "@/lib/i18n";
+import { NoEstimate, canRecognise, isMediaType, recognise } from "@/lib/recognise";
+
+// Reading a photo takes several seconds; the default limit on some hosts is shorter.
+export const maxDuration = 60;
 
 const MAX_BYTES = 5 * 1024 * 1024;
 
@@ -22,5 +27,28 @@ export async function POST(request: Request) {
   }
   const lang = form.get("lang");
   const locale = typeof lang === "string" && isLocale(lang) ? lang : defaultLocale;
-  return Response.json(await analyzePhoto(image, locale));
+  // Without a key (local development, previews) the app serves sample plates and says so in the UI.
+  if (!canRecognise()) return Response.json(await analyzePhoto(image, locale));
+  if (!isMediaType(image.type)) {
+    return Response.json({ error: "Use a JPEG, PNG, WebP or GIF photo." }, { status: 415 });
+  }
+  try {
+    return Response.json(await recognise(image, image.type, locale));
+  } catch (error) {
+    if (error instanceof NoEstimate) {
+      return Response.json({ error: "No estimate for this photo." }, { status: 422 });
+    }
+    if (error instanceof Anthropic.RateLimitError) {
+      return Response.json({ error: "Too many requests. Try again shortly." }, { status: 429 });
+    }
+    if (error instanceof Anthropic.AuthenticationError || error instanceof Anthropic.PermissionDeniedError) {
+      console.error("Recognition is misconfigured:", error.message);
+      return Response.json({ error: "Recognition is not set up correctly." }, { status: 503 });
+    }
+    if (error instanceof Anthropic.APIError) {
+      console.error("Recognition failed:", error.status, error.message);
+      return Response.json({ error: "Recognition is unavailable right now." }, { status: 502 });
+    }
+    throw error;
+  }
 }

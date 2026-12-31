@@ -43,3 +43,9 @@ Camera capture needs HTTPS (or `localhost`). To try it on a phone, use a tunnel 
 - Estimates from a photo are weakest on portion size and invisible ingredients (oil, butter, sauces). The review step is therefore mandatory, and low-confidence items are flagged in text, not only colour.
 - Nutrition is stored per 100 g so that editing the weight recalculates calories and macros.
 - Foods typed in by hand only carry calories; their macros count as zero.
+
+## Food recognition
+
+`/api/analyze` asks Claude to read the photo when the server has `ANTHROPIC_API_KEY` set (in Vercel: Project → Settings → Environment Variables). Without it the app serves sample plates and labels them as such.
+
+`CALORIC_MODEL` (optional) picks the model; it defaults to `claude-opus-5-6`. Each scan is one API call billed to the key's account.
