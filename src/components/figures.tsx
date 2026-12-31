@@ -8,7 +8,7 @@ import { useI18n } from "./i18n";
 import { Icon } from "./icons";
 
 /** Ring geometry in a 208 box: a thick band cut into blocks with softly rounded corners and thin, even gaps. */
-const RING = { outer: 100, inner: 60, corner: 6, gap: 5, mid: 80 };
+const RING = { outer: 100, inner: 68, corner: 6, gap: 5, mid: 84 };
 
 /**
  * Block shapes for the ring. Each block is drawn smaller by the corner radius and gets a round-joined outline of the same
