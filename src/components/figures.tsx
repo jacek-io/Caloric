@@ -93,7 +93,8 @@ export function WeekSection({ meals, goal, viewed }: { meals: Meal[]; goal: numb
   const days = Array.from({ length: 7 }, (_, i) => {
     const date = new Date(today.getFullYear(), today.getMonth(), today.getDate() - (6 - i));
     const onDay = meals.filter((m) => isSameLocalDay(m.loggedAt, date));
-    return { date, key: dayKey(date), logged: onDay.length > 0, kcal: sumMeals(onDay).kcal };
+    const totals = sumMeals(onDay);
+    return { date, key: dayKey(date), logged: onDay.length > 0, kcal: totals.kcal, totals };
   });
   const heading = <h2 id="week-h" className="t-section">{t.today.weekHeading}</h2>;
   if (!days.some((day) => day.logged))
@@ -110,6 +111,17 @@ export function WeekSection({ meals, goal, viewed }: { meals: Meal[]; goal: numb
   // Today is still filling up, so the stats only count days that are over.
   const full = days.slice(0, 6).filter((day) => day.logged);
   const average = full.length ? Math.round(full.reduce((a, day) => a + day.kcal, 0) / full.length) : 0;
+  // One plain sentence about macros instead of a second chart: the macro that missed its target most often.
+  const targets = macroTargets(goal);
+  let insight = "";
+  if (full.length >= 2) {
+    const misses = (["protein", "carbs", "fat"] as const).flatMap((key) => [
+      { key, kind: "under" as const, count: full.filter((day) => day.totals[key] < targets[key] * 0.9).length },
+      { key, kind: "over" as const, count: full.filter((day) => day.totals[key] > targets[key] * 1.1).length },
+    ]);
+    const worst = misses.reduce((a, b) => (b.count > a.count ? b : a));
+    insight = worst.count * 2 > full.length ? t.today.weekMacro[worst.kind](t.today[worst.key], worst.count, full.length) : t.today.weekMacro.ok;
+  }
   const onTarget = full.filter((day) => day.kcal >= lo && day.kcal <= hi).length;
 
   return (
@@ -146,6 +158,7 @@ export function WeekSection({ meals, goal, viewed }: { meals: Meal[]; goal: numb
         ) : (
           <p className="week-soon small muted">{t.today.weekSoon}</p>
         )}
+        {insight ? <p className="week-insight small">{insight}</p> : null}
       </div>
     </section>
   );
