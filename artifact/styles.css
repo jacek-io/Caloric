@@ -178,19 +178,19 @@ main { flex: 1; }
 .ring circle.ring-seg, .ring svg > circle.ring-track:only-child { fill: none; stroke-width: 32; }
 /* Gradient version of the blocks, laid over the flat ones (which stay for forced-colours mode) */
 .ring {
-  --slot-breakfast: color-mix(in srgb, var(--energy) 38%, var(--surface));
-  --slot-lunch: color-mix(in srgb, var(--energy) 68%, var(--surface));
-  --slot-dinner: var(--energy);
-  --slot-snack: var(--energy-deep);
+  --slot-breakfast: color-mix(in srgb, var(--energy) 32%, var(--surface));
+  --slot-lunch: color-mix(in srgb, var(--energy) 54%, var(--surface));
+  --slot-dinner: color-mix(in srgb, var(--energy) 76%, var(--surface));
+  --slot-snack: var(--energy);
 }
 .ring-paint { position: absolute; inset: 0; }
 .ring.has-paint svg { visibility: hidden; }
 .ring-seg { stroke: var(--slot); }
 /* Meals of the day are steps of the one energy hue, lightest in the morning; the dot by each meal heading is the key */
-.slot-breakfast { --slot: color-mix(in srgb, var(--energy) 38%, var(--surface)); }
-.slot-lunch { --slot: color-mix(in srgb, var(--energy) 68%, var(--surface)); }
-.slot-dinner { --slot: var(--energy); }
-.slot-snack { --slot: var(--energy-deep); }
+.slot-breakfast { --slot: color-mix(in srgb, var(--energy) 32%, var(--surface)); }
+.slot-lunch { --slot: color-mix(in srgb, var(--energy) 54%, var(--surface)); }
+.slot-dinner { --slot: color-mix(in srgb, var(--energy) 76%, var(--surface)); }
+.slot-snack { --slot: var(--energy); }
 .slot-dot { display: inline-block; width: 10px; height: 10px; margin-right: 8px; border-radius: 50%; background: var(--slot); }
 .ring-track { stroke: var(--sunk-2); } /* unfilled parts are neutral, so only progress carries colour */
 .ring-fill { stroke: var(--energy); stroke-linecap: round; transition: stroke-dashoffset 0.6s var(--ease); }
