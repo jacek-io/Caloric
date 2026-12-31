@@ -28,7 +28,8 @@
   --protein: #1f6bff;
   --carbs: #f5a300;
   --fat: #00c48c;
-  --energy-deep: #b83200; /* second lap of the ring, once the goal is passed */
+  --energy-deep: #b83200; /* deepest step of the ring */
+  --ring-fade: 40%; /* how much colour the pale end of a ring block keeps */
   --font: var(--font-body, "Instrument Sans"), ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
   --r-sq: 16px;
   --r-field: 18px;
@@ -47,7 +48,7 @@
     --bg: #262624; --surface: #30302e; --sunk: #3a3a37; --sunk-2: #4a4a46; --line: #3a3a37;
     --ink: #faf9f5; --ink-hover: #e8e6dc; --ink-2: #c2c0b6; --ink-3: #9c9a92; --on-ink: #141413;
     --warning-tint: #4a3410; --warning-ink: #f2c36b; --negative: #ff6b5e; --negative-ink: #ff9d93;
-    --energy: #ff5a1f; --energy-soft: #9a4420; --energy-deep: #ffb899;
+    --energy: #ff5a1f; --energy-soft: #9a4420; --energy-deep: #ffb899; --ring-fade: 62%;
     --protein: #4d8dff; --carbs: #ffb829; --fat: #1edda5;
   }
 }
@@ -56,7 +57,7 @@
   --bg: #262624; --surface: #30302e; --sunk: #3a3a37; --sunk-2: #4a4a46; --line: #3a3a37;
   --ink: #faf9f5; --ink-hover: #e8e6dc; --ink-2: #c2c0b6; --ink-3: #9c9a92; --on-ink: #141413;
   --warning-tint: #4a3410; --warning-ink: #f2c36b; --negative: #ff6b5e; --negative-ink: #ff9d93;
-  --energy: #ff5a1f; --energy-soft: #9a4420; --energy-deep: #ffb899;
+  --energy: #ff5a1f; --energy-soft: #9a4420; --energy-deep: #ffb899; --ring-fade: 62%;
   --protein: #4d8dff; --carbs: #ffb829; --fat: #1edda5;
 }
 

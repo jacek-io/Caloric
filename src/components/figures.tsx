@@ -14,7 +14,7 @@ const RING = { outer: 100, inner: 68, corner: 6, gap: 5, mid: 84 };
  * Block shapes for the ring. Each block is drawn smaller by the corner radius and gets a round-joined outline of the same
  * colour, which is what rounds its corners. A very small share is widened to the smallest block that can be drawn.
  */
-function ringSectors<T extends { kcal: number }>(parts: T[]): (T & { d: string })[] {
+function ringSectors<T extends { kcal: number }>(parts: T[]): (T & { d: string; from: number; to: number })[] {
   const ro = RING.outer - RING.corner;
   const ri = RING.inner + RING.corner;
   const edge = RING.gap / 2 + RING.corner;
@@ -30,6 +30,8 @@ function ringSectors<T extends { kcal: number }>(parts: T[]): (T & { d: string }
     const [o0, o1, i0, i1] = [from + edge / ro, to - edge / ro, from + edge / ri, to - edge / ri];
     return {
       ...part,
+      from,
+      to,
       d: `M${point(ro, o0)}A${ro} ${ro} 0 ${o1 - o0 > Math.PI ? 1 : 0} 1 ${point(ro, o1)}L${point(ri, i1)}A${ri} ${ri} 0 ${i1 - i0 > Math.PI ? 1 : 0} 0 ${point(ri, i0)}Z`,
     };
   });
@@ -41,15 +43,22 @@ function ringSectors<T extends { kcal: number }>(parts: T[]): (T & { d: string }
  */
 export function CalorieRing({ eaten, goal, meals }: { eaten: number; goal: number; meals: Meal[] }) {
   const { t, n } = useI18n();
-  const parts = SLOTS.map((slot) => ({ className: `ring-seg slot-${slot}`, kcal: sumMeals(meals.filter((meal) => slotOf(meal) === slot)).kcal })).filter(
+  const parts = SLOTS.map((slot) => ({ className: `ring-seg slot-${slot}`, tone: `var(--slot-${slot})`, kcal: sumMeals(meals.filter((meal) => slotOf(meal) === slot)).kcal })).filter(
     (part) => part.kcal > 0,
   );
-  if (eaten < goal) parts.push({ className: "ring-track", kcal: goal - eaten });
-  const arcs = ringSectors(parts).map((part) => <path key={part.className} className={part.className} d={part.d} />);
+  if (eaten < goal) parts.push({ className: "ring-track", tone: "var(--sunk-2)", kcal: goal - eaten });
+  const sectors = parts.length === 1 ? [] : ringSectors(parts);
+  const arcs = sectors.map((part) => <path key={part.className} className={part.className} d={part.d} />);
+  // Soft gradient: each block fades in along the ring. Painted as one sweep of colour, cut to the block shapes.
+  const deg = (angle: number) => ((angle * 180) / Math.PI).toFixed(1);
+  const sweep = sectors.map((part) => `color-mix(in srgb, ${part.tone} var(--ring-fade), var(--surface)) ${deg(part.from)}deg, ${part.tone} ${deg(part.to)}deg`).join(", ");
+  const cut = `url('data:image/svg+xml,${encodeURIComponent(
+    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 208 208">${sectors.map((part) => `<path d="${part.d}" stroke="#000" stroke-width="12" stroke-linejoin="round"/>`).join("")}</svg>`,
+  )}') center/100% 100%`;
   return (
     <div className="card ring-card">
       <div
-        className="ring"
+        className={sectors.length ? "ring has-paint" : "ring"}
         role="progressbar"
         aria-label={t.today.progressLabel}
         aria-valuemin={0}
@@ -57,6 +66,7 @@ export function CalorieRing({ eaten, goal, meals }: { eaten: number; goal: numbe
         aria-valuenow={Math.min(eaten, goal)}
         aria-valuetext={t.today.progressText(n(eaten), n(goal))}
       >
+        {sectors.length ? <div className="ring-paint" aria-hidden style={{ background: `conic-gradient(${sweep})`, WebkitMask: cut, mask: cut }} /> : null}
         <svg viewBox="0 0 208 208" aria-hidden>
           {parts.length === 1 ? <circle className={parts[0].className} cx="104" cy="104" r={RING.mid} /> : arcs}
         </svg>

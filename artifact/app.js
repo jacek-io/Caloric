@@ -258,7 +258,7 @@ function ring(eaten, goal, meals) {
   const arcs = parts.length === 1 ? `<circle class="${parts[0].cls}" cx="104" cy="104" r="${RING.mid}"/>` : sectors.map((part) => `<path class="${part.cls}" d="${part.d}"/>`).join("");
   // Soft gradient: each block fades in along the ring. Painted as one sweep of colour, cut to the block shapes.
   const deg = (angle) => ((angle * 180) / Math.PI).toFixed(1);
-  const sweep = sectors.map((part) => `color-mix(in srgb, ${part.tone} 40%, var(--surface)) ${deg(part.from)}deg, ${part.tone} ${deg(part.to)}deg`).join(", ");
+  const sweep = sectors.map((part) => `color-mix(in srgb, ${part.tone} var(--ring-fade), var(--surface)) ${deg(part.from)}deg, ${part.tone} ${deg(part.to)}deg`).join(", ");
   const cut = encodeURIComponent(
     `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 208 208">${sectors.map((part) => `<path d="${part.d}" stroke="#000" stroke-width="12" stroke-linejoin="round"/>`).join("")}</svg>`,
   );
