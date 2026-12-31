@@ -71,7 +71,7 @@ body {
 }
 h1, h2, h3, p, ul, dl, dd { margin: 0; }
 ul { padding: 0; list-style: none; }
-button, input { font: inherit; color: inherit; }
+button, input, textarea { font: inherit; color: inherit; }
 button { border: 0; background: none; padding: 0; cursor: pointer; }
 img { display: block; max-width: 100%; }
 [hidden] { display: none !important; }
@@ -331,10 +331,46 @@ main { flex: 1; }
   *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }
 }
 
+/* Day switcher under the header */
+.strip { display: flex; gap: 2px; margin: 4px -4px 12px; }
+.strip-day {
+  flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 8px 0 6px;
+  border-radius: var(--r-sq); text-decoration: none; color: var(--ink-2);
+}
+.strip-day:hover { background: var(--surface); }
+.strip-wd { font-size: min(0.75rem, 3.4vw); font-weight: 500; white-space: nowrap; }
+.strip-num { font-size: 1.0625rem; font-weight: 600; color: var(--ink); }
+.strip-dot { width: 6px; height: 6px; border-radius: 50%; background: transparent; }
+.strip-dot.is-on { background: var(--energy); }
+.strip-day[aria-current] { background: var(--ink); color: var(--on-ink); }
+.strip-day[aria-current] .strip-num { color: var(--on-ink); }
+/* Meals grouped by meal of the day */
+.slot-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-top: 20px; padding: 0 4px; font-size: 1rem; font-weight: 600; }
+.slot-head + .list { margin-top: 8px; }
+.slot-head span + span { font-weight: 400; }
+.slot-pick { margin-top: 24px; }
+.slot-pick .chips { margin-top: 0; }
+/* Goal calculator and text entry */
+.options { display: grid; gap: 8px; margin: 0; padding: 0; border: 0; min-width: 0; }
+.options legend { padding: 0; margin-bottom: 12px; font-size: 1.125rem; font-weight: 600; letter-spacing: -0.01em; }
+.option {
+  min-height: 56px; padding: 12px 16px; border-radius: var(--r-field); background: var(--surface);
+  font-weight: 500; text-align: left; transition: background-color 0.15s var(--ease);
+}
+.option:hover { background: var(--sunk); }
+.option[aria-pressed="true"] { background: var(--ink); color: var(--on-ink); }
+#calc-form > .label { font-size: 1.125rem; font-weight: 600; letter-spacing: -0.01em; margin-bottom: 12px; }
+.unit-field { display: flex; align-items: center; gap: 12px; }
+.unit-field .field { max-width: 9rem; font-size: 1.25rem; font-weight: 600; }
+.unit-field span { color: var(--ink-2); }
+.result { margin-top: 24px; padding: 32px 16px; border-radius: var(--r-big); text-align: center; }
+.field.area { display: block; min-height: 9rem; padding: 16px; resize: vertical; line-height: 1.45; font-family: inherit; color: inherit; }
+.quote { margin: 24px 0 0; font-size: 1rem; white-space: pre-wrap; overflow-wrap: anywhere; }
+
 /* Windows high contrast and similar modes drop backgrounds: draw edges and use system colours so nothing disappears. */
 @media (forced-colors: active) {
-  .card, .btn, .chip, .field, .stepper, .toast, .thumb-empty, .placeholder { outline: 1px solid CanvasText; outline-offset: -1px; }
-  .chip[aria-pressed="true"], .btn-primary { background: Highlight; color: HighlightText; forced-color-adjust: none; }
+  .card, .btn, .chip, .option, .field, .stepper, .toast, .thumb-empty, .placeholder { outline: 1px solid CanvasText; outline-offset: -1px; }
+  .chip[aria-pressed="true"], .option[aria-pressed="true"], .strip-day[aria-current], .btn-primary { background: Highlight; color: HighlightText; forced-color-adjust: none; }
   .ring-track { stroke: GrayText; }
   .ring-fill, .ring-over { stroke: Highlight; }
   .col-bar, .swatch { background: Highlight; forced-color-adjust: none; }
