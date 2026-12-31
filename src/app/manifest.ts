@@ -4,7 +4,7 @@ export default function manifest(): MetadataRoute.Manifest {
   return {
     name: "Caloric",
     short_name: "Caloric",
-    description: "Photograph a meal, check the estimate, and log it.",
+    description: "Snap it. Log it. Photograph a meal, check the estimate, and log it.",
     start_url: "/",
     display: "standalone",
     orientation: "portrait",

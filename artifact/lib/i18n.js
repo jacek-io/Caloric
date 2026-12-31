@@ -7,7 +7,8 @@ export const isLocale = (value) => locales.includes(value);
 export const localeNames = { en: "English", pl: "Polski" };
 const en = {
     meta: {
-        description: "Photograph a meal, check the estimate, and log it against your daily calorie goal.",
+        tagline: "Snap it. Log it.",
+        description: "Snap it. Log it. Photograph a meal, check the estimate, and log it against your daily calorie goal.",
         scanTitle: "Scan a meal",
     },
     skip: "Skip to content",
@@ -192,7 +193,8 @@ const en = {
 };
 const pl = {
     meta: {
-        description: "Zrób zdjęcie posiłku, sprawdź szacunek i zapisz go w dziennym bilansie kalorii.",
+        tagline: "Pstryknij. Zapisz.",
+        description: "Pstryknij. Zapisz. Zrób zdjęcie posiłku, sprawdź szacunek i zapisz go w dziennym bilansie kalorii.",
         scanTitle: "Zeskanuj posiłek",
     },
     skip: "Przejdź do treści",

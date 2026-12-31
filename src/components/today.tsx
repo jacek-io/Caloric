@@ -137,7 +137,11 @@ export function Today() {
         {firstRun ? (
           <>
             <section className="card welcome" aria-labelledby="welcome-h">
-              <Icon name="camera" />
+              <svg className="mark" viewBox="0 0 100 100" aria-hidden="true">
+                <path d="M73.75 30.07A31 31 0 1 0 73.75 69.93" fill="none" stroke="currentColor" strokeWidth="20" />
+                <circle cx="81" cy="50" r="9" fill="var(--energy)" />
+              </svg>
+              <p className="tagline">Caloric · {t.meta.tagline}</p>
               <h2 id="welcome-h" className="t-page">{t.today.welcomeTitle}</h2>
               <p>{t.today.welcomeBody}</p>
               <p className="small">

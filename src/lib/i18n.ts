@@ -11,8 +11,9 @@ export const localeNames: Record<Locale, string> = { en: "English", pl: "Polski"
 
 const en = {
   meta: {
+    tagline: "Snap it. Log it.",
     description:
-      "Photograph a meal, check the estimate, and log it against your daily calorie goal.",
+      "Snap it. Log it. Photograph a meal, check the estimate, and log it against your daily calorie goal.",
     scanTitle: "Scan a meal",
   },
   skip: "Skip to content",
@@ -208,8 +209,9 @@ export type Dictionary = typeof en;
 
 const pl: Dictionary = {
   meta: {
+    tagline: "Pstryknij. Zapisz.",
     description:
-      "Zrób zdjęcie posiłku, sprawdź szacunek i zapisz go w dziennym bilansie kalorii.",
+      "Pstryknij. Zapisz. Zrób zdjęcie posiłku, sprawdź szacunek i zapisz go w dziennym bilansie kalorii.",
     scanTitle: "Zeskanuj posiłek",
   },
   skip: "Przejdź do treści",
