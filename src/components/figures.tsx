@@ -1,23 +1,38 @@
 "use client";
 
 import type { CSSProperties } from "react";
-import { dayKey, longDate, macroTargets } from "@/lib/days";
+import { dayKey, longDate, macroTargets, slotOf } from "@/lib/days";
 import { isSameLocalDay, sumItems, sumMeals } from "@/lib/nutrition";
-import type { Meal, Totals } from "@/lib/types";
+import { SLOTS, type Meal, type Totals } from "@/lib/types";
 import { useI18n } from "./i18n";
 import { Icon } from "./icons";
 
-const RING_R = 92;
-const RING_C = 2 * Math.PI * RING_R;
+const RING_R = 86;
+const RING_WIDTH = 28;
+const RING_CAP = RING_WIDTH / 2 / RING_R; // a round end adds this much angle on each side
+const RING_GAP = 0.09; // radians of clear space between segments
+const ringPoint = (angle: number) => `${(104 + RING_R * Math.sin(angle)).toFixed(2)} ${(104 - RING_R * Math.cos(angle)).toFixed(2)}`;
 
-/** Calorie ring. Arc and number say the same thing: how much is eaten. Past the goal, a second lap starts in a darker step. */
-export function CalorieRing({ eaten, goal }: { eaten: number; goal: number }) {
+/**
+ * The day as a segmented ring: one segment per meal of the day, sized by its calories, and a neutral segment for what is left.
+ * Over the goal the ring is simply full and the segments share it; the line under the ring says by how much.
+ */
+export function CalorieRing({ eaten, goal, meals }: { eaten: number; goal: number; meals: Meal[] }) {
   const { t, n } = useI18n();
-  const share = Math.min(1, eaten / goal);
-  const over = eaten > goal ? Math.min(1, (eaten - goal) / goal) : 0;
-  const arc = (className: string, part: number) => (
-    <circle className={className} cx="104" cy="104" r={RING_R} strokeDasharray={RING_C} strokeDashoffset={RING_C * (1 - part)} transform="rotate(-90 104 104)" />
+  const parts = SLOTS.map((slot) => ({ className: `ring-seg slot-${slot}`, kcal: sumMeals(meals.filter((meal) => slotOf(meal) === slot)).kcal })).filter(
+    (part) => part.kcal > 0,
   );
+  if (eaten < goal) parts.push({ className: "ring-track", kcal: goal - eaten });
+  const total = parts.reduce((sum, part) => sum + part.kcal, 0);
+  const inset = RING_CAP + RING_GAP / 2;
+  const arcs = parts.map((part, index) => {
+    const start = (parts.slice(0, index).reduce((sum, before) => sum + before.kcal, 0) / total) * Math.PI * 2;
+    const sweep = (part.kcal / total) * Math.PI * 2;
+    // A very small meal still shows, as a dot.
+    const from = sweep > inset * 2 ? start + inset : start + sweep / 2 - 0.005;
+    const to = sweep > inset * 2 ? start + sweep - inset : start + sweep / 2 + 0.005;
+    return <path key={part.className} className={part.className} d={`M${ringPoint(from)}A${RING_R} ${RING_R} 0 ${to - from > Math.PI ? 1 : 0} 1 ${ringPoint(to)}`} />;
+  });
   return (
     <div className="card ring-card">
       <div
@@ -30,9 +45,7 @@ export function CalorieRing({ eaten, goal }: { eaten: number; goal: number }) {
         aria-valuetext={t.today.progressText(n(eaten), n(goal))}
       >
         <svg viewBox="0 0 208 208" aria-hidden>
-          <circle className="ring-track" cx="104" cy="104" r={RING_R} />
-          {share > 0 ? arc("ring-fill", share) : null}
-          {over > 0 ? arc("ring-over", over) : null}
+          {parts.length === 1 ? <circle className={parts[0].className} cx="104" cy="104" r={RING_R} /> : arcs}
         </svg>
         <div className="ring-center">
           <p className="hero-number tabular">{n(eaten)}</p>

@@ -154,7 +154,7 @@ export function Today() {
           <>
             <section aria-labelledby="budget-h">
               <h2 id="budget-h" className="sr-only">{t.today.budget}</h2>
-              <CalorieRing eaten={totals.kcal} goal={store.goal} />
+              <CalorieRing eaten={totals.kcal} goal={store.goal} meals={meals} />
               <MacroCard totals={totals} goal={store.goal} />
             </section>
             {pendingCard}
@@ -175,7 +175,7 @@ export function Today() {
                   return (
                     <div key={slot}>
                       <h3 className="slot-head">
-                        <span>{t.today.slots[slot]}</span>
+                        <span><i className={`slot-dot slot-${slot}`} aria-hidden />{t.today.slots[slot]}</span>
                         <span className="small muted tabular">{n(sumMeals(inSlot).kcal)} kcal</span>
                       </h3>
                       <ul className="list">
