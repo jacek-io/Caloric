@@ -4,31 +4,31 @@
    Action is black; colour only carries meaning. */
 :root {
   color-scheme: light;
-  --bg: #eceae6;
-  --surface: #ffffff;
-  --sunk: #f3f1ee;
-  --sunk-2: #e2dfda;
-  --line: #e6e3de;
-  --ink: #161514;
-  --ink-hover: #2b2926;
-  --ink-2: #5e5a54; /* spec's darker variant, so secondary text passes 4.5:1 on --bg too */
-  --ink-3: #77736c;
+  /* Neutrals follow the Claude app: ivory page, darker ivory cards, slate ink. Cards are darker than the page, not lighter. */
+  --bg: #faf9f5;
+  --surface: #f0eee6;
+  --sunk: #e8e6dc;
+  --sunk-2: #d1cfc5;
+  --line: #e8e6dc;
+  --ink: #141413;
+  --ink-hover: #3d3d3a;
+  --ink-2: #5e5d59; /* spec's darker variant, so secondary text passes 4.5:1 on --bg too */
+  --ink-3: #6b6a64;
   --warning-tint: #fcefd6;
   --warning-ink: #7a4a00;
   --negative: #d93a30;
   --negative-ink: #9e241b;
-  --on-ink: #ffffff; /* text on an ink surface */
+  --on-ink: #faf9f5; /* text on an ink surface */
 
   /* Data colours. Proposal beyond Warm Neutral UI (which keeps colour for status only): colour still
      means one thing each, and never carries text. Checked for colour-blind separation; carbs and fat
      are under 3:1 on white, so they always sit next to a written label and value. */
-  --energy: #f47230;
-  --energy-soft: #f9b693; /* de-emphasised bars: days that are not selected */
-  --energy-track: #fde0d0; /* lighter step of the same hue, so the meter reads as one object */
-  --protein: #257de0;
-  --carbs: #d28e05;
-  --fat: #00b894;
-  --energy-deep: #b8410e; /* second lap of the ring, once the goal is passed */
+  --energy: #ff4d0d;
+  --energy-soft: #ffa988; /* de-emphasised bars: days that are not selected */
+  --protein: #1f6bff;
+  --carbs: #f5a300;
+  --fat: #00c48c;
+  --energy-deep: #b83200; /* second lap of the ring, once the goal is passed */
   --font: var(--font-body, "Instrument Sans"), ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
   --r-sq: 16px;
   --r-field: 18px;
@@ -44,20 +44,20 @@
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
     color-scheme: dark;
-    --bg: #161514; --surface: #23211f; --sunk: #2d2a27; --sunk-2: #3a3633; --line: #34312e;
-    --ink: #f3f1ee; --ink-hover: #dcd8d2; --ink-2: #b4aea6; --ink-3: #8f8a82; --on-ink: #161514;
+    --bg: #262624; --surface: #30302e; --sunk: #3a3a37; --sunk-2: #4a4a46; --line: #3a3a37;
+    --ink: #faf9f5; --ink-hover: #e8e6dc; --ink-2: #c2c0b6; --ink-3: #9c9a92; --on-ink: #141413;
     --warning-tint: #4a3410; --warning-ink: #f2c36b; --negative: #ff6b5e; --negative-ink: #ff9d93;
-    --energy-soft: #8a4a2a; --energy-track: #47291a; --energy-deep: #ffc2a1;
-    --protein: #4d9bf0; --carbs: #e0a52a; --fat: #2fd0ad;
+    --energy: #ff5a1f; --energy-soft: #9a4420; --energy-deep: #ffb899;
+    --protein: #4d8dff; --carbs: #ffb829; --fat: #1edda5;
   }
 }
 :root[data-theme="dark"] {
   color-scheme: dark;
-  --bg: #161514; --surface: #23211f; --sunk: #2d2a27; --sunk-2: #3a3633; --line: #34312e;
-  --ink: #f3f1ee; --ink-hover: #dcd8d2; --ink-2: #b4aea6; --ink-3: #8f8a82; --on-ink: #161514;
+  --bg: #262624; --surface: #30302e; --sunk: #3a3a37; --sunk-2: #4a4a46; --line: #3a3a37;
+  --ink: #faf9f5; --ink-hover: #e8e6dc; --ink-2: #c2c0b6; --ink-3: #9c9a92; --on-ink: #141413;
   --warning-tint: #4a3410; --warning-ink: #f2c36b; --negative: #ff6b5e; --negative-ink: #ff9d93;
-  --energy-soft: #8a4a2a; --energy-track: #47291a; --energy-deep: #ffc2a1;
-  --protein: #4d9bf0; --carbs: #e0a52a; --fat: #2fd0ad;
+  --energy: #ff5a1f; --energy-soft: #9a4420; --energy-deep: #ffb899;
+  --protein: #4d8dff; --carbs: #ffb829; --fat: #1edda5;
 }
 
 *, *::before, *::after { box-sizing: border-box; }
@@ -168,7 +168,7 @@ main { flex: 1; }
 .ring { position: relative; width: min(100%, 15.5rem); aspect-ratio: 1; }
 .ring svg { display: block; width: 100%; height: 100%; }
 .ring circle { fill: none; stroke-width: 16; }
-.ring-track { stroke: var(--energy-track); }
+.ring-track { stroke: var(--sunk-2); } /* unfilled parts are neutral, so only progress carries colour */
 .ring-fill { stroke: var(--energy); stroke-linecap: round; transition: stroke-dashoffset 0.6s var(--ease); }
 .ring-center { position: absolute; inset: 0; display: grid; place-content: center; text-align: center; padding: 0 32px; }
 .hero-number { font-size: clamp(2.25rem, 13vw, 3.25rem); line-height: 1; font-weight: 600; letter-spacing: -0.04em; }
@@ -185,7 +185,7 @@ main { flex: 1; }
 /* The meter is drawn by the row: a hard colour stop, not a blend, on a lighter step of the same hue. */
 .macros > div::after {
   content: ""; display: block; height: 8px; margin-top: 8px; border-radius: var(--r-pill);
-  background: linear-gradient(to right, var(--hue) var(--fill), color-mix(in srgb, var(--hue) 24%, var(--surface)) var(--fill));
+  background: linear-gradient(to right, var(--hue) var(--fill), var(--sunk-2) var(--fill));
 }
 /* Too narrow for three labels side by side ("Węglowodany"): one macro per row. */
 @container (max-width: 18.5rem) {
