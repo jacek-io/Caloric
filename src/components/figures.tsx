@@ -7,11 +7,33 @@ import { SLOTS, type Meal, type Totals } from "@/lib/types";
 import { useI18n } from "./i18n";
 import { Icon } from "./icons";
 
-const RING_R = 86;
-const RING_WIDTH = 28;
-const RING_CAP = RING_WIDTH / 2 / RING_R; // a round end adds this much angle on each side
-const RING_GAP = 0.09; // radians of clear space between segments
-const ringPoint = (angle: number) => `${(104 + RING_R * Math.sin(angle)).toFixed(2)} ${(104 - RING_R * Math.cos(angle)).toFixed(2)}`;
+/** Ring geometry in a 208 box: a thick band cut into blocks with softly rounded corners and thin, even gaps. */
+const RING = { outer: 100, inner: 60, corner: 6, gap: 5, mid: 80 };
+
+/**
+ * Block shapes for the ring. Each block is drawn smaller by the corner radius and gets a round-joined outline of the same
+ * colour, which is what rounds its corners. A very small share is widened to the smallest block that can be drawn.
+ */
+function ringSectors<T extends { kcal: number }>(parts: T[]): (T & { d: string })[] {
+  const ro = RING.outer - RING.corner;
+  const ri = RING.inner + RING.corner;
+  const edge = RING.gap / 2 + RING.corner;
+  const least = (2 * edge) / ri + 0.04;
+  const total = parts.reduce((sum, part) => sum + part.kcal, 0);
+  const raw = parts.map((part) => Math.max(least, (part.kcal / total) * Math.PI * 2));
+  const scale = (Math.PI * 2) / raw.reduce((a, b) => a + b, 0);
+  const sweeps = raw.map((sweep) => Math.max(least, sweep * scale));
+  const point = (r: number, angle: number) => `${(104 + r * Math.sin(angle)).toFixed(2)} ${(104 - r * Math.cos(angle)).toFixed(2)}`;
+  return parts.map((part, index) => {
+    const from = sweeps.slice(0, index).reduce((a, b) => a + b, 0);
+    const to = from + sweeps[index];
+    const [o0, o1, i0, i1] = [from + edge / ro, to - edge / ro, from + edge / ri, to - edge / ri];
+    return {
+      ...part,
+      d: `M${point(ro, o0)}A${ro} ${ro} 0 ${o1 - o0 > Math.PI ? 1 : 0} 1 ${point(ro, o1)}L${point(ri, i1)}A${ri} ${ri} 0 ${i1 - i0 > Math.PI ? 1 : 0} 0 ${point(ri, i0)}Z`,
+    };
+  });
+}
 
 /**
  * The day as a segmented ring: one segment per meal of the day, sized by its calories, and a neutral segment for what is left.
@@ -23,16 +45,7 @@ export function CalorieRing({ eaten, goal, meals }: { eaten: number; goal: numbe
     (part) => part.kcal > 0,
   );
   if (eaten < goal) parts.push({ className: "ring-track", kcal: goal - eaten });
-  const total = parts.reduce((sum, part) => sum + part.kcal, 0);
-  const inset = RING_CAP + RING_GAP / 2;
-  const arcs = parts.map((part, index) => {
-    const start = (parts.slice(0, index).reduce((sum, before) => sum + before.kcal, 0) / total) * Math.PI * 2;
-    const sweep = (part.kcal / total) * Math.PI * 2;
-    // A very small meal still shows, as a dot.
-    const from = sweep > inset * 2 ? start + inset : start + sweep / 2 - 0.005;
-    const to = sweep > inset * 2 ? start + sweep - inset : start + sweep / 2 + 0.005;
-    return <path key={part.className} className={part.className} d={`M${ringPoint(from)}A${RING_R} ${RING_R} 0 ${to - from > Math.PI ? 1 : 0} 1 ${ringPoint(to)}`} />;
-  });
+  const arcs = ringSectors(parts).map((part) => <path key={part.className} className={part.className} d={part.d} />);
   return (
     <div className="card ring-card">
       <div
@@ -45,7 +58,7 @@ export function CalorieRing({ eaten, goal, meals }: { eaten: number; goal: numbe
         aria-valuetext={t.today.progressText(n(eaten), n(goal))}
       >
         <svg viewBox="0 0 208 208" aria-hidden>
-          {parts.length === 1 ? <circle className={parts[0].className} cx="104" cy="104" r={RING_R} /> : arcs}
+          {parts.length === 1 ? <circle className={parts[0].className} cx="104" cy="104" r={RING.mid} /> : arcs}
         </svg>
         <div className="ring-center">
           <p className="hero-number tabular">{n(eaten)}</p>

@@ -167,11 +167,14 @@ main { flex: 1; }
 .pending .go { margin-left: auto; font-size: 0.875rem; font-weight: 600; text-decoration: underline; text-underline-offset: 4px; }
 .pending.is-running .thumb { animation: pulse-soft 1.4s ease-in-out infinite; }
 .ring-card { display: grid; justify-items: center; margin-top: 4px; padding: 24px 16px; border-radius: var(--r-big); }
-.ring { position: relative; width: min(100%, 16.5rem); aspect-ratio: 1; }
+.ring { position: relative; width: min(100%, 17.5rem); aspect-ratio: 1; }
 .ring svg { display: block; width: 100%; height: 100%; }
 .ring circle { fill: none; stroke-width: 16; }
-/* Segmented ring: a thick band, one piece per meal of the day, with clear gaps and round ends */
-.ring path, .ring circle.ring-seg, .ring svg > circle.ring-track:only-child { fill: none; stroke-width: 28; stroke-linecap: round; }
+/* Segmented ring: a thick band cut into blocks, one per meal of the day, with thin gaps and softly rounded corners */
+.ring path { stroke-width: 12; stroke-linejoin: round; }
+.ring path.ring-seg { fill: var(--slot); }
+.ring path.ring-track { fill: var(--sunk-2); }
+.ring circle.ring-seg, .ring svg > circle.ring-track:only-child { fill: none; stroke-width: 40; }
 .ring-seg { stroke: var(--slot); }
 /* Meals of the day are steps of the one energy hue, lightest in the morning; the dot by each meal heading is the key */
 .slot-breakfast { --slot: color-mix(in srgb, var(--energy) 38%, var(--surface)); }
@@ -181,8 +184,8 @@ main { flex: 1; }
 .slot-dot { display: inline-block; width: 10px; height: 10px; margin-right: 8px; border-radius: 50%; background: var(--slot); }
 .ring-track { stroke: var(--sunk-2); } /* unfilled parts are neutral, so only progress carries colour */
 .ring-fill { stroke: var(--energy); stroke-linecap: round; transition: stroke-dashoffset 0.6s var(--ease); }
-.ring-center { position: absolute; inset: 0; display: grid; place-content: center; text-align: center; padding: 0 44px; }
-.hero-number { font-size: clamp(2.25rem, 13vw, 3.25rem); line-height: 1; font-weight: 600; letter-spacing: -0.04em; }
+.ring-center { position: absolute; inset: 0; display: grid; place-content: center; text-align: center; padding: 0 24%; }
+.hero-number { font-size: clamp(2rem, 11vw, 2.75rem); line-height: 1; font-weight: 600; letter-spacing: -0.04em; }
 .hero-label { margin-top: 6px; font-size: 0.9375rem; line-height: 1.3; color: var(--ink-2); }
 .ring-over { stroke: var(--energy-deep); stroke-linecap: round; }
 .progress-legend { margin-top: 16px; font-size: 0.9375rem; font-weight: 500; text-align: center; }
@@ -384,6 +387,7 @@ main { flex: 1; }
   .card, .btn, .chip, .option, .field, .stepper, .toast, .thumb-empty, .placeholder { outline: 1px solid CanvasText; outline-offset: -1px; }
   .chip[aria-pressed="true"], .option[aria-pressed="true"], .strip-day[aria-current], .btn-primary { background: Highlight; color: HighlightText; forced-color-adjust: none; }
   .ring-track { stroke: GrayText; }
+  .ring path.ring-track { fill: GrayText; }
   .ring-fill, .ring-over { stroke: Highlight; }
   .col-bar, .swatch { background: Highlight; forced-color-adjust: none; }
   .col-bar.is-empty { background: GrayText; }

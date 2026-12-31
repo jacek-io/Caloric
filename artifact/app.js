@@ -216,35 +216,43 @@ const notice = (tone, title, body = "") =>
 
 
 /** Calorie ring. Arc and number say the same thing: how much is eaten. Past the goal, a second lap starts in a darker step. */
+/** Ring geometry in a 208 box: a thick band cut into blocks with softly rounded corners and thin, even gaps. */
+const RING = { outer: 100, inner: 60, corner: 6, gap: 5, mid: 80 };
+
+/**
+ * Block shapes for the ring. Each block is drawn smaller by the corner radius and gets a round-joined outline of the same
+ * colour, which is what rounds its corners. A very small share is widened to the smallest block that can be drawn.
+ */
+function ringSectors(parts) {
+  const ro = RING.outer - RING.corner;
+  const ri = RING.inner + RING.corner;
+  const edge = RING.gap / 2 + RING.corner;
+  const least = (2 * edge) / ri + 0.04;
+  const total = parts.reduce((a, part) => a + part.kcal, 0);
+  const raw = parts.map((part) => Math.max(least, (part.kcal / total) * Math.PI * 2));
+  const scale = (Math.PI * 2) / raw.reduce((a, b) => a + b, 0);
+  const point = (r, angle) => `${(104 + r * Math.sin(angle)).toFixed(2)} ${(104 - r * Math.cos(angle)).toFixed(2)}`;
+  let at = 0;
+  return parts.map((part, i) => {
+    const from = at;
+    const to = (at += Math.max(least, raw[i] * scale));
+    const [o0, o1, i0, i1] = [from + edge / ro, to - edge / ro, from + edge / ri, to - edge / ri];
+    return {
+      ...part,
+      d: `M${point(ro, o0)}A${ro} ${ro} 0 ${o1 - o0 > Math.PI ? 1 : 0} 1 ${point(ro, o1)}L${point(ri, i1)}A${ri} ${ri} 0 ${i1 - i0 > Math.PI ? 1 : 0} 0 ${point(ri, i0)}Z`,
+    };
+  });
+}
+
 /**
  * The day as a segmented ring: one segment per meal of the day, sized by its calories, and a neutral segment for what is left.
  * Over the goal the ring is simply full and the segments share it; the line under the ring says by how much.
  */
 function ring(eaten, goal, meals) {
   const d = t().today;
-  const R = 86;
-  const WIDTH = 28;
-  const CAP = WIDTH / 2 / R; // a round end adds this much angle on each side
-  const GAP = 0.09; // radians of clear space between segments
   const parts = SLOTS.map((slot) => ({ cls: `ring-seg slot-${slot}`, kcal: sumMeals(meals.filter((m) => slotOf(m) === slot)).kcal })).filter((part) => part.kcal > 0);
   if (eaten < goal) parts.push({ cls: "ring-track", kcal: goal - eaten });
-  const total = parts.reduce((a, part) => a + part.kcal, 0);
-  const point = (angle) => `${(104 + R * Math.sin(angle)).toFixed(2)} ${(104 - R * Math.cos(angle)).toFixed(2)}`;
-  let at = 0;
-  const arcs =
-    parts.length === 1
-      ? `<circle class="${parts[0].cls}" cx="104" cy="104" r="${R}"/>`
-      : parts
-          .map((part) => {
-            const sweep = (part.kcal / total) * Math.PI * 2;
-            const inset = CAP + GAP / 2;
-            // A very small meal still shows, as a dot.
-            const from = sweep > inset * 2 ? at + inset : at + sweep / 2 - 0.005;
-            const to = sweep > inset * 2 ? at + sweep - inset : at + sweep / 2 + 0.005;
-            at += sweep;
-            return `<path class="${part.cls}" d="M${point(from)}A${R} ${R} 0 ${to - from > Math.PI ? 1 : 0} 1 ${point(to)}"/>`;
-          })
-          .join("");
+  const arcs = parts.length === 1 ? `<circle class="${parts[0].cls}" cx="104" cy="104" r="${RING.mid}"/>` : ringSectors(parts).map((part) => `<path class="${part.cls}" d="${part.d}"/>`).join("");
   return `<div class="card ring-card">
     <div class="ring" role="progressbar" aria-label="${esc(d.progressLabel)}" aria-valuemin="0" aria-valuemax="${goal}"
       aria-valuenow="${Math.min(eaten, goal)}" aria-valuetext="${esc(d.progressText(n(eaten), n(goal)))}">
