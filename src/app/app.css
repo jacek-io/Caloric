@@ -175,6 +175,15 @@ main { flex: 1; }
 .ring path.ring-seg { fill: var(--slot); }
 .ring path.ring-track { fill: var(--sunk-2); }
 .ring circle.ring-seg, .ring svg > circle.ring-track:only-child { fill: none; stroke-width: 32; }
+/* Gradient version of the blocks, laid over the flat ones (which stay for forced-colours mode) */
+.ring {
+  --slot-breakfast: color-mix(in srgb, var(--energy) 38%, var(--surface));
+  --slot-lunch: color-mix(in srgb, var(--energy) 68%, var(--surface));
+  --slot-dinner: var(--energy);
+  --slot-snack: var(--energy-deep);
+}
+.ring-paint { position: absolute; inset: 0; }
+.ring.has-paint svg { visibility: hidden; }
 .ring-seg { stroke: var(--slot); }
 /* Meals of the day are steps of the one energy hue, lightest in the morning; the dot by each meal heading is the key */
 .slot-breakfast { --slot: color-mix(in srgb, var(--energy) 38%, var(--surface)); }
@@ -388,6 +397,8 @@ main { flex: 1; }
   .chip[aria-pressed="true"], .option[aria-pressed="true"], .strip-day[aria-current], .btn-primary { background: Highlight; color: HighlightText; forced-color-adjust: none; }
   .ring-track { stroke: GrayText; }
   .ring path.ring-track { fill: GrayText; }
+  .ring-paint { display: none; }
+  .ring.has-paint svg { visibility: visible; }
   .ring-fill, .ring-over { stroke: Highlight; }
   .col-bar, .swatch { background: Highlight; forced-color-adjust: none; }
   .col-bar.is-empty { background: GrayText; }

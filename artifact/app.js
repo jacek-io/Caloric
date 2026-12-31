@@ -239,6 +239,8 @@ function ringSectors(parts) {
     const [o0, o1, i0, i1] = [from + edge / ro, to - edge / ro, from + edge / ri, to - edge / ri];
     return {
       ...part,
+      from,
+      to,
       d: `M${point(ro, o0)}A${ro} ${ro} 0 ${o1 - o0 > Math.PI ? 1 : 0} 1 ${point(ro, o1)}L${point(ri, i1)}A${ri} ${ri} 0 ${i1 - i0 > Math.PI ? 1 : 0} 0 ${point(ri, i0)}Z`,
     };
   });
@@ -250,13 +252,23 @@ function ringSectors(parts) {
  */
 function ring(eaten, goal, meals) {
   const d = t().today;
-  const parts = SLOTS.map((slot) => ({ cls: `ring-seg slot-${slot}`, kcal: sumMeals(meals.filter((m) => slotOf(m) === slot)).kcal })).filter((part) => part.kcal > 0);
-  if (eaten < goal) parts.push({ cls: "ring-track", kcal: goal - eaten });
-  const arcs = parts.length === 1 ? `<circle class="${parts[0].cls}" cx="104" cy="104" r="${RING.mid}"/>` : ringSectors(parts).map((part) => `<path class="${part.cls}" d="${part.d}"/>`).join("");
+  const parts = SLOTS.map((slot) => ({ cls: `ring-seg slot-${slot}`, tone: `var(--slot-${slot})`, kcal: sumMeals(meals.filter((m) => slotOf(m) === slot)).kcal })).filter((part) => part.kcal > 0);
+  if (eaten < goal) parts.push({ cls: "ring-track", tone: "var(--sunk-2)", kcal: goal - eaten });
+  const sectors = parts.length === 1 ? [] : ringSectors(parts);
+  const arcs = parts.length === 1 ? `<circle class="${parts[0].cls}" cx="104" cy="104" r="${RING.mid}"/>` : sectors.map((part) => `<path class="${part.cls}" d="${part.d}"/>`).join("");
+  // Soft gradient: each block fades in along the ring. Painted as one sweep of colour, cut to the block shapes.
+  const deg = (angle) => ((angle * 180) / Math.PI).toFixed(1);
+  const sweep = sectors.map((part) => `color-mix(in srgb, ${part.tone} 40%, var(--surface)) ${deg(part.from)}deg, ${part.tone} ${deg(part.to)}deg`).join(", ");
+  const cut = encodeURIComponent(
+    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 208 208">${sectors.map((part) => `<path d="${part.d}" stroke="#000" stroke-width="12" stroke-linejoin="round"/>`).join("")}</svg>`,
+  );
+  const paint = sectors.length
+    ? `<div class="ring-paint" aria-hidden="true" style="background:conic-gradient(${sweep});-webkit-mask:url('data:image/svg+xml,${cut}') center/100% 100%;mask:url('data:image/svg+xml,${cut}') center/100% 100%"></div>`
+    : "";
   return `<div class="card ring-card">
-    <div class="ring" role="progressbar" aria-label="${esc(d.progressLabel)}" aria-valuemin="0" aria-valuemax="${goal}"
+    <div class="ring${paint ? " has-paint" : ""}" role="progressbar" aria-label="${esc(d.progressLabel)}" aria-valuemin="0" aria-valuemax="${goal}"
       aria-valuenow="${Math.min(eaten, goal)}" aria-valuetext="${esc(d.progressText(n(eaten), n(goal)))}">
-      <svg viewBox="0 0 208 208" aria-hidden="true">${arcs}</svg>
+      ${paint}<svg viewBox="0 0 208 208" aria-hidden="true">${arcs}</svg>
       <div class="ring-center">
         <p class="hero-number tabular">${n(eaten)}</p>
         <p class="hero-label tabular">${esc(d.ofGoal(n(goal)))}</p>
