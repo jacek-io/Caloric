@@ -3,7 +3,7 @@
 import ts from "typescript";
 import { copyFileSync, readFileSync, writeFileSync } from "node:fs";
 
-for (const name of ["i18n", "nutrition", "analyze-stub", "image"]) {
+for (const name of ["i18n", "nutrition", "analyze-stub", "image", "demo"]) {
   const source = readFileSync(`src/lib/${name}.ts`, "utf8").replace(/^"use client";\n+/, "");
   const { outputText } = ts.transpileModule(source, {
     compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 },

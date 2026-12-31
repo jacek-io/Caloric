@@ -12,6 +12,7 @@ import {
 } from "./lib/nutrition.js";
 import { describe, recognise } from "./recognise.js";
 import { preparePhoto } from "./lib/image.js";
+import { demoMeals, isDemoMeal, isDemoPhoto } from "./lib/demo.js";
 
 const STORE_KEY = "calorie-scan:v1"; // same key and shape as the app; kept from before the rename to Caloric so saved meals keep loading
 const LOCALE_KEY = "calorie-scan:lang";
@@ -379,7 +380,7 @@ function dayStrip(store) {
 /* ---------- Today, or any past day ---------- */
 
 const thumbHTML = (src) =>
-  src?.startsWith("data:image/")
+  src && (src.startsWith("data:image/") || isDemoPhoto(src))
     ? `<img class="thumb" src="${esc(src)}" alt="">`
     : `<div class="thumb thumb-empty" aria-hidden="true">${ICONS.cutlery}</div>`;
 const mealNames = (meal) => meal.items.map((i) => i.name).join(", ");
@@ -476,6 +477,7 @@ function todayView() {
         <h2 id="welcome-h" class="t-page">${esc(d.welcomeTitle)}</h2>
         <p>${esc(d.welcomeBody)}</p>
         <p class="small">${esc(d.welcomeGoal(n(store.goal)))} <a href="#goal">${esc(d.welcomeCalc)}</a></p>
+        <button type="button" class="text-link small" data-action="demo-add" data-key="demo-add">${esc(d.welcomeDemo)}</button>
       </section>
       ${pendingCard()}`
     : `<section aria-labelledby="budget-h">
@@ -561,6 +563,15 @@ function settingsView() {
             `<button type="button" class="chip" data-action="theme" data-theme-choice="${theme}" data-key="theme-${theme}" aria-pressed="${theme === state.theme}">${esc(s.themes[theme])}</button>`,
         ).join("")}</div>
       </section>
+      ${
+        store.meals.some(isDemoMeal)
+          ? `<section class="section" aria-labelledby="demo-h">
+        <h2 id="demo-h" class="t-section">${esc(s.demoHeading)}</h2>
+        <p class="small muted">${esc(s.demoNote)}</p>
+        <button type="button" class="btn btn-secondary" style="margin-top:12px" data-action="demo-remove" data-key="demo-remove">${esc(s.demoRemove)}</button>
+      </section>`
+          : ""
+      }
     </main>`;
 }
 
@@ -883,6 +894,18 @@ const actions = {
     }
     applyTheme();
     render();
+  },
+  "demo-add"() {
+    const store = readStore();
+    writeStore({ ...store, meals: [...demoMeals(new Date(), state.locale, "demo/"), ...store.meals.filter((m) => !isDemoMeal(m))] });
+    say(t().today.demoAdded);
+    render({ focus: "h1" });
+  },
+  "demo-remove"() {
+    const store = readStore();
+    writeStore({ ...store, meals: store.meals.filter((m) => !isDemoMeal(m)) });
+    say(t().settings.demoRemoved);
+    render({ focus: "h1" });
   },
   "remove-meal"(el) {
     const store = readStore();

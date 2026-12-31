@@ -8,7 +8,8 @@ import { say } from "@/lib/announce";
 import { dayFromHash, dayKey, longDate, parseDay, recentMeals, slotAt, slotOf, stampFor } from "@/lib/days";
 import { isSameLocalDay, sumItems, sumMeals } from "@/lib/nutrition";
 import { forReview, getSession, resetScan, setSession, useSession } from "@/lib/session";
-import { addMeal, removeMeal, useStore } from "@/lib/store";
+import { demoMeals } from "@/lib/demo";
+import { addDemoMeals, addMeal, removeMeal, useStore } from "@/lib/store";
 import { SLOTS, type Meal } from "@/lib/types";
 import { CalorieRing, DayStrip, MacroCard, MealThumb, RecentList, WeekSection, mealNames } from "./figures";
 import { useI18n } from "./i18n";
@@ -149,6 +150,18 @@ export function Today() {
               <p className="small">
                 {t.today.welcomeGoal(n(store.goal))} <Link href={path("/goal")}>{t.today.welcomeCalc}</Link>
               </p>
+              <button
+                type="button"
+                className="text-link small"
+                onClick={() => {
+                  if (addDemoMeals(demoMeals(new Date(), locale, "/demo/"))) {
+                    say(t.today.demoAdded);
+                    headingRef.current?.focus();
+                  }
+                }}
+              >
+                {t.today.welcomeDemo}
+              </button>
             </section>
             {pendingCard}
           </>

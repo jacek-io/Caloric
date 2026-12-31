@@ -5,7 +5,8 @@ import { useEffect, useRef, useState } from "react";
 import { say } from "@/lib/announce";
 import { macroTargets } from "@/lib/days";
 import { LOCALE_COOKIE, localeNames, locales } from "@/lib/i18n";
-import { GOAL_MAX, GOAL_MIN, setGoal, useStore } from "@/lib/store";
+import { isDemoMeal } from "@/lib/demo";
+import { GOAL_MAX, GOAL_MIN, removeDemoMeals, setGoal, useStore } from "@/lib/store";
 import { setTheme, themes, useTheme } from "@/lib/theme";
 import { useI18n } from "./i18n";
 import { Icon } from "./icons";
@@ -58,6 +59,26 @@ export function Settings() {
             ))}
           </div>
         </section>
+
+        {store?.meals.some(isDemoMeal) ? (
+          <section className="section" aria-labelledby="demo-h">
+            <h2 id="demo-h" className="t-section">{t.settings.demoHeading}</h2>
+            <p className="small muted">{t.settings.demoNote}</p>
+            <button
+              type="button"
+              className="btn btn-secondary"
+              style={{ marginTop: 12 }}
+              onClick={() => {
+                if (removeDemoMeals()) {
+                  say(t.settings.demoRemoved);
+                  headingRef.current?.focus();
+                }
+              }}
+            >
+              {t.settings.demoRemove}
+            </button>
+          </section>
+        ) : null}
       </main>
     </>
   );

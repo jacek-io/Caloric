@@ -81,6 +81,8 @@ const en = {
         slots: { breakfast: "Breakfast", lunch: "Lunch", dinner: "Dinner", snack: "Snack" },
         stripLabel: "Days",
         welcomeCalc: "Work it out for me",
+        welcomeDemo: "Look around with sample meals",
+        demoAdded: "Sample meals added. Remove them in Settings.",
     },
     scan: {
         back: "Today",
@@ -160,6 +162,10 @@ const en = {
         themes: { system: "Match device", light: "Light", dark: "Dark" },
         macroNote: (p, c, f) => `Macro targets follow your goal: protein ${p} g, carbs ${c} g, fat ${f} g.`,
         calcLink: "Work it out for me",
+        demoHeading: "Sample meals",
+        demoNote: "Example meals added from the welcome screen. Your own meals stay.",
+        demoRemove: "Remove sample meals",
+        demoRemoved: "Sample meals removed",
     },
     calc: {
         title: "Work out my goal",
@@ -272,6 +278,8 @@ const pl = {
         slots: { breakfast: "Śniadanie", lunch: "Obiad", dinner: "Kolacja", snack: "Przekąska" },
         stripLabel: "Dni",
         welcomeCalc: "Oblicz go dla mnie",
+        welcomeDemo: "Rozejrzyj się na przykładowych posiłkach",
+        demoAdded: "Dodano przykładowe posiłki. Usuniesz je w Ustawieniach.",
     },
     scan: {
         back: "Dziś",
@@ -356,6 +364,10 @@ const pl = {
         themes: { system: "Jak w urządzeniu", light: "Jasny", dark: "Ciemny" },
         macroNote: (p, c, f) => `Cele makro wynikają z celu kalorii: białko ${p} g, węglowodany ${c} g, tłuszcz ${f} g.`,
         calcLink: "Oblicz go dla mnie",
+        demoHeading: "Przykładowe posiłki",
+        demoNote: "Przykłady dodane z ekranu powitalnego. Twoje posiłki zostają.",
+        demoRemove: "Usuń przykładowe posiłki",
+        demoRemoved: "Usunięto przykładowe posiłki",
     },
     calc: {
         title: "Oblicz mój cel",

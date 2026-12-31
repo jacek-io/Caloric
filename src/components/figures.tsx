@@ -2,6 +2,7 @@
 
 import type { CSSProperties } from "react";
 import { dayKey, longDate, macroTargets, slotOf } from "@/lib/days";
+import { isDemoPhoto } from "@/lib/demo";
 import { isSameLocalDay, sumItems, sumMeals } from "@/lib/nutrition";
 import { SLOTS, type Meal, type Totals } from "@/lib/types";
 import { useI18n } from "./i18n";
@@ -224,8 +225,8 @@ export function DayStrip({ meals, viewed }: { meals: Meal[]; viewed: string }) {
 }
 
 export function MealThumb({ src }: { src: string | null | undefined }) {
-  return src?.startsWith("data:image/") ? (
-    // eslint-disable-next-line @next/next/no-img-element -- local data URL, nothing to optimise
+  return src && (src.startsWith("data:image/") || isDemoPhoto(src)) ? (
+    // eslint-disable-next-line @next/next/no-img-element -- local data URL or a small sample photo, nothing to optimise
     <img className="thumb" src={src} alt="" />
   ) : (
     <div className="thumb thumb-empty" aria-hidden><Icon name="cutlery" /></div>

@@ -1,5 +1,6 @@
 "use client";
 
+import { isDemoMeal } from "./demo";
 import { useSyncExternalStore } from "react";
 import { clampGrams } from "./nutrition";
 import { SLOTS, type FoodItem, type Meal, type Slot } from "./types";
@@ -106,6 +107,16 @@ export function removeMeal(id: string): boolean {
 export function updateMeal(id: string, items: FoodItem[], slot: Slot): boolean {
   const s = read();
   return write({ ...s, meals: s.meals.map((m) => (m.id === id ? { ...m, items, slot } : m)) });
+}
+
+export function addDemoMeals(meals: Meal[]): boolean {
+  const s = read();
+  return write({ ...s, meals: [...meals, ...s.meals.filter((m) => !isDemoMeal(m))] });
+}
+
+export function removeDemoMeals(): boolean {
+  const s = read();
+  return write({ ...s, meals: s.meals.filter((m) => !isDemoMeal(m)) });
 }
 
 export function setGoal(goal: number): boolean {
