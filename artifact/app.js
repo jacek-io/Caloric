@@ -1,4 +1,4 @@
-// View layer of the Calorie Scan artifact. Logic in ./lib is generated from the app's TypeScript.
+// View layer of the Caloric artifact. Logic in ./lib is generated from the app's TypeScript.
 import { dictionaries, isLocale, localeNames, locales } from "./lib/i18n.js";
 import {
   GRAMS_MAX,
@@ -13,7 +13,7 @@ import {
 import { describe, recognise } from "./recognise.js";
 import { preparePhoto } from "./lib/image.js";
 
-const STORE_KEY = "calorie-scan:v1"; // same key and shape as the app, so saved meals keep loading
+const STORE_KEY = "calorie-scan:v1"; // same key and shape as the app; kept from before the rename to Caloric so saved meals keep loading
 const LOCALE_KEY = "calorie-scan:lang";
 const GOAL_MIN = 800;
 const GOAL_MAX = 6000;
@@ -750,9 +750,9 @@ function render({ focus } = {}) {
   document.documentElement.lang = state.locale;
   document.getElementById("skip").textContent = t().skip;
   document.title =
-    state.view === "scan" ? `${t().meta.scanTitle} · Calorie Scan` : state.view === "settings" ? `${t().settings.title} · Calorie Scan`
-    : state.view === "goal" ? `${t().calc.title} · Calorie Scan`
-    : state.day ? `${longDate(parseDay(state.day))} · Calorie Scan` : "Calorie Scan";
+    state.view === "scan" ? `${t().meta.scanTitle} · Caloric` : state.view === "settings" ? `${t().settings.title} · Caloric`
+    : state.view === "goal" ? `${t().calc.title} · Caloric`
+    : state.day ? `${longDate(parseDay(state.day))} · Caloric` : "Caloric";
   renderedOn = dayKey(new Date());
   app.innerHTML = { scan: scanView, settings: settingsView, goal: goalView, today: todayView }[state.view]();
 

@@ -1,4 +1,4 @@
-# Calorie Scan
+# Caloric
 
 A mobile-first PWA for logging calories from a photo of your food: **scan → check the estimate → log**.
 

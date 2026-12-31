@@ -2,8 +2,8 @@ import type { MetadataRoute } from "next";
 
 export default function manifest(): MetadataRoute.Manifest {
   return {
-    name: "Calorie Scan",
-    short_name: "Calorie Scan",
+    name: "Caloric",
+    short_name: "Caloric",
     description: "Photograph a meal, check the estimate, and log it.",
     start_url: "/",
     display: "standalone",

@@ -43,7 +43,7 @@ export function Today() {
 
   // Opening another day swaps the screen's content: move focus to its heading and name the day in the tab.
   useEffect(() => {
-    document.title = day ? `${longDate(parseDay(day), locale)} · Calorie Scan` : "Calorie Scan";
+    document.title = day ? `${longDate(parseDay(day), locale)} · Caloric` : "Caloric";
     if (shownDay.current === day) return;
     shownDay.current = day;
     scrollTo(0, 0);

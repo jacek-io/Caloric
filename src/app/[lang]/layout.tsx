@@ -20,9 +20,9 @@ export async function generateMetadata({ params }: LayoutProps<"/[lang]">): Prom
   const { lang } = await params;
   if (!isLocale(lang)) return {};
   return {
-    title: { default: "Calorie Scan", template: "%s · Calorie Scan" },
+    title: { default: "Caloric", template: "%s · Caloric" },
     description: dictionaries[lang].meta.description,
-    appleWebApp: { capable: true, title: "Calorie Scan", statusBarStyle: "default" },
+    appleWebApp: { capable: true, title: "Caloric", statusBarStyle: "default" },
     alternates: { languages: { en: "/en", pl: "/pl" } },
   };
 }
