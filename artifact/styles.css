@@ -211,7 +211,18 @@ main { flex: 1; }
 .slot-lunch { --slot: color-mix(in srgb, var(--energy) 54%, var(--surface)); }
 .slot-dinner { --slot: color-mix(in srgb, var(--energy) 76%, var(--surface)); }
 .slot-snack { --slot: var(--energy); }
-.slot-dot { display: inline-block; width: 10px; height: 10px; margin-right: 8px; border-radius: 50%; background: var(--slot); }
+/* Meal pictogram on a disc of the meal's colour: in the key under the ring and beside each meal heading */
+.key-icon { display: inline-grid; place-items: center; flex: none; width: 24px; height: 24px; border-radius: 50%; background: var(--slot); color: var(--ink); vertical-align: middle; }
+.key-icon svg { width: 15px; height: 15px; }
+.slot-head .key-icon { margin-right: 8px; }
+/* The same pictogram on the ring block itself, on a disc of the page colour */
+.ring svg.ring-marks { position: absolute; inset: 0; }
+.ring.has-paint svg.ring-marks { visibility: visible; }
+.ring .ring-badge { fill: var(--bg); stroke: none; }
+.ring .ring-glyph path, .ring .ring-glyph circle { fill: none; stroke: var(--ink); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.ring-key { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px 16px; margin-top: 16px; font-size: 0.875rem; color: var(--ink-2); }
+.ring-key li { display: flex; align-items: center; gap: 6px; }
+.ring-key b { font-weight: 600; color: var(--ink); }
 .ring-track { stroke: var(--sunk-2); } /* unfilled parts are neutral, so only progress carries colour */
 .ring-fill { stroke: var(--energy); stroke-linecap: round; transition: stroke-dashoffset 0.6s var(--ease); }
 .ring-center { position: absolute; inset: 0; display: grid; place-content: center; text-align: center; padding: 0 21%; }
@@ -314,7 +325,7 @@ a.chip { text-decoration: none; }
 
 /* Sticky action bar: sits on the page background with a fade, because white cards scroll underneath and there are no shadows. */
 .action-bar {
-  position: fixed; left: 0; right: 0; bottom: 0; pointer-events: none;
+  position: fixed; z-index: 10; left: 0; right: 0; bottom: 0; pointer-events: none; /* above the week chart, whose columns are raised over the target band */
   padding: 40px 0 max(16px, env(safe-area-inset-bottom));
   background: linear-gradient(to top, var(--bg) 75%, transparent);
 }

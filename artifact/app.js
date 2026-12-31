@@ -218,6 +218,15 @@ const notice = (tone, title, body = "") =>
 
 
 /** Calorie ring. Arc and number say the same thing: how much is eaten. Past the goal, a second lap starts in a darker step. */
+/** One pictogram per meal of the day: sunrise, sun, moon, apple. Shared by the ring, its key and the meal headings. */
+const SLOT_GLYPHS = {
+  breakfast: '<path d="M5 17a7 7 0 0114 0M2 17h20M12 4v3M4.6 9.6l2 2M19.4 9.6l-2 2"/>',
+  lunch: '<circle cx="12" cy="12" r="4"/><path d="M12 2.5v2.5M12 19v2.5M2.5 12H5M19 12h2.5M5.3 5.3L7 7M17 17l1.7 1.7M5.3 18.7L7 17M17 7l1.7-1.7"/>',
+  dinner: '<path d="M20 14.5A8.5 8.5 0 119.5 4a6.5 6.5 0 0010.5 10.5z"/>',
+  snack: '<path d="M12 8.5c-2.2-1.9-6.5-.9-6.5 4 0 4.3 3.3 8.3 6.5 6 3.2 2.3 6.5-1.7 6.5-6 0-4.9-4.3-5.9-6.5-4zM12 8.5c0-2.2 1-3.7 3-4.5"/>',
+};
+const slotIcon = (slot) => `<span class="key-icon slot-${slot}" aria-hidden="true">${icon(SLOT_GLYPHS[slot])}</span>`;
+
 /** Ring geometry in a 208 box: a thick band cut into blocks with softly rounded corners and thin, even gaps. */
 const RING = { outer: 100, inner: 68, corner: 6, gap: 5, mid: 84 };
 
@@ -254,7 +263,7 @@ function ringSectors(parts) {
  */
 function ring(eaten, goal, meals) {
   const d = t().today;
-  const parts = SLOTS.map((slot) => ({ cls: `ring-seg slot-${slot}`, tone: `var(--slot-${slot})`, kcal: sumMeals(meals.filter((m) => slotOf(m) === slot)).kcal })).filter((part) => part.kcal > 0);
+  const parts = SLOTS.map((slot) => ({ slot, cls: `ring-seg slot-${slot}`, tone: `var(--slot-${slot})`, kcal: sumMeals(meals.filter((m) => slotOf(m) === slot)).kcal })).filter((part) => part.kcal > 0);
   if (eaten < goal) parts.push({ cls: "ring-track", tone: "var(--sunk-2)", kcal: goal - eaten });
   const sectors = parts.length === 1 ? [] : ringSectors(parts);
   const arcs = parts.length === 1 ? `<circle class="${parts[0].cls}" cx="104" cy="104" r="${RING.mid}"/>` : sectors.map((part) => `<path class="${part.cls}" d="${part.d}"/>`).join("");
@@ -264,6 +273,20 @@ function ring(eaten, goal, meals) {
   const cut = encodeURIComponent(
     `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 208 208">${sectors.map((part) => `<path d="${part.d}" stroke="#000" stroke-width="12" stroke-linejoin="round"/>`).join("")}</svg>`,
   );
+  // A pictogram sits on every block wide enough to hold it; the key under the ring names them all.
+  const marks = sectors
+    .filter((part) => part.slot && part.to - part.from >= 0.5)
+    .map((part) => {
+      const mid = (part.from + part.to) / 2;
+      const x = 104 + RING.mid * Math.sin(mid) - 11;
+      const y = 104 - RING.mid * Math.cos(mid) - 11;
+      return `<g transform="translate(${x.toFixed(1)} ${y.toFixed(1)})"><circle class="ring-badge" cx="11" cy="11" r="11"/><g class="ring-glyph" transform="translate(3.5 3.5) scale(0.625)">${SLOT_GLYPHS[part.slot]}</g></g>`;
+    })
+    .join("");
+  const key = parts
+    .filter((part) => part.slot)
+    .map((part) => `<li>${slotIcon(part.slot)}<span>${esc(d.slots[part.slot])}</span><b class="tabular">${n(part.kcal)}</b></li>`)
+    .join("");
   const paint = sectors.length
     ? `<div class="ring-paint" aria-hidden="true" style="background:conic-gradient(${sweep});-webkit-mask:url('data:image/svg+xml,${cut}') center/100% 100%;mask:url('data:image/svg+xml,${cut}') center/100% 100%"></div>`
     : "";
@@ -271,12 +294,14 @@ function ring(eaten, goal, meals) {
     <div class="ring${paint ? " has-paint" : ""}" role="progressbar" aria-label="${esc(d.progressLabel)}" aria-valuemin="0" aria-valuemax="${goal}"
       aria-valuenow="${Math.min(eaten, goal)}" aria-valuetext="${esc(d.progressText(n(eaten), n(goal)))}">
       ${paint}<svg viewBox="0 0 208 208" aria-hidden="true">${arcs}</svg>
+      ${marks ? `<svg class="ring-marks" viewBox="0 0 208 208" aria-hidden="true">${marks}</svg>` : ""}
       <div class="ring-center">
         <p class="hero-number tabular">${n(eaten)}</p>
         <p class="hero-label tabular">${esc(d.ofGoal(n(goal)))}</p>
       </div>
     </div>
     <p class="progress-legend tabular">${esc(eaten > goal ? d.overLine(n(eaten - goal)) : d.leftLine(n(goal - eaten)))}</p>
+    ${key ? `<ul class="ring-key" aria-label="${esc(d.keyLabel)}">${key}</ul>` : ""}
   </div>`;
 }
 
@@ -461,7 +486,7 @@ function todayView() {
   const mealGroups = SLOTS.map((slot) => {
     const inSlot = meals.filter((m) => slotOf(m) === slot);
     if (!inSlot.length) return "";
-    return `<h3 class="slot-head"><span><i class="slot-dot slot-${slot}" aria-hidden="true"></i>${esc(d.slots[slot])}</span><span class="small muted tabular">${n(sumMeals(inSlot).kcal)} kcal</span></h3>
+    return `<h3 class="slot-head"><span>${slotIcon(slot)}${esc(d.slots[slot])}</span><span class="small muted tabular">${n(sumMeals(inSlot).kcal)} kcal</span></h3>
       <ul class="list">${inSlot.map(mealCard).join("")}</ul>`;
   }).join("");
 

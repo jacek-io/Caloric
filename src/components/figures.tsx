@@ -4,9 +4,9 @@ import type { CSSProperties } from "react";
 import { dayKey, longDate, macroTargets, slotOf } from "@/lib/days";
 import { isDemoPhoto } from "@/lib/demo";
 import { isSameLocalDay, sumItems, sumMeals } from "@/lib/nutrition";
-import { SLOTS, type Meal, type Totals } from "@/lib/types";
+import { SLOTS, type Meal, type Slot, type Totals } from "@/lib/types";
 import { useI18n } from "./i18n";
-import { Icon } from "./icons";
+import { Icon, SLOT_GLYPHS, SlotIcon } from "./icons";
 
 /** Ring geometry in a 208 box: a thick band cut into blocks with softly rounded corners and thin, even gaps. */
 const RING = { outer: 100, inner: 68, corner: 6, gap: 5, mid: 84 };
@@ -44,12 +44,26 @@ function ringSectors<T extends { kcal: number }>(parts: T[]): (T & { d: string; 
  */
 export function CalorieRing({ eaten, goal, meals }: { eaten: number; goal: number; meals: Meal[] }) {
   const { t, n } = useI18n();
-  const parts = SLOTS.map((slot) => ({ className: `ring-seg slot-${slot}`, tone: `var(--slot-${slot})`, kcal: sumMeals(meals.filter((meal) => slotOf(meal) === slot)).kcal })).filter(
+  const parts = SLOTS.map((slot) => ({ slot: slot as Slot | null, className: `ring-seg slot-${slot}`, tone: `var(--slot-${slot})`, kcal: sumMeals(meals.filter((meal) => slotOf(meal) === slot)).kcal })).filter(
     (part) => part.kcal > 0,
   );
-  if (eaten < goal) parts.push({ className: "ring-track", tone: "var(--sunk-2)", kcal: goal - eaten });
+  if (eaten < goal) parts.push({ slot: null, className: "ring-track", tone: "var(--sunk-2)", kcal: goal - eaten });
   const sectors = parts.length === 1 ? [] : ringSectors(parts);
   const arcs = sectors.map((part) => <path key={part.className} className={part.className} d={part.d} />);
+  // A pictogram sits on every block wide enough to hold it; the key under the ring names them all.
+  const marks = sectors.flatMap((part) => {
+    if (!part.slot || part.to - part.from < 0.5) return [];
+    const mid = (part.from + part.to) / 2;
+    const x = 104 + RING.mid * Math.sin(mid) - 11;
+    const y = 104 - RING.mid * Math.cos(mid) - 11;
+    return [
+      <g key={part.slot} transform={`translate(${x.toFixed(1)} ${y.toFixed(1)})`}>
+        <circle className="ring-badge" cx="11" cy="11" r="11" />
+        <g className="ring-glyph" transform="translate(3.5 3.5) scale(0.625)">{SLOT_GLYPHS[part.slot]}</g>
+      </g>,
+    ];
+  });
+  const inKey = parts.flatMap((part) => (part.slot ? [{ slot: part.slot, kcal: part.kcal }] : []));
   // Soft gradient: each block fades in along the ring. Painted as one sweep of colour, cut to the block shapes.
   const deg = (angle: number) => ((angle * 180) / Math.PI).toFixed(1);
   const sweep = sectors.map((part) => `color-mix(in srgb, ${part.tone} var(--ring-fade), var(--surface)) ${deg(part.from)}deg, ${part.tone} ${deg(part.to)}deg`).join(", ");
@@ -71,6 +85,7 @@ export function CalorieRing({ eaten, goal, meals }: { eaten: number; goal: numbe
         <svg viewBox="0 0 208 208" aria-hidden>
           {parts.length === 1 ? <circle className={parts[0].className} cx="104" cy="104" r={RING.mid} /> : arcs}
         </svg>
+        {marks.length ? <svg className="ring-marks" viewBox="0 0 208 208" aria-hidden>{marks}</svg> : null}
         <div className="ring-center">
           <p className="hero-number tabular">{n(eaten)}</p>
           <p className="hero-label tabular">{t.today.ofGoal(n(goal))}</p>
@@ -79,6 +94,17 @@ export function CalorieRing({ eaten, goal, meals }: { eaten: number; goal: numbe
       <p className="progress-legend tabular">
         {eaten > goal ? t.today.overLine(n(eaten - goal)) : t.today.leftLine(n(goal - eaten))}
       </p>
+      {inKey.length ? (
+        <ul className="ring-key" aria-label={t.today.keyLabel}>
+          {inKey.map((part) => (
+            <li key={part.slot}>
+              <SlotIcon slot={part.slot} />
+              <span>{t.today.slots[part.slot]}</span>
+              <b className="tabular">{n(part.kcal)}</b>
+            </li>
+          ))}
+        </ul>
+      ) : null}
     </div>
   );
 }

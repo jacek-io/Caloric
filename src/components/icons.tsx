@@ -10,6 +10,24 @@ const PATHS = {
   settings: <><path d="M4 7h9M19 7h1M4 17h1M11 17h9" /><circle cx="16" cy="7" r="2.5" /><circle cx="8" cy="17" r="2.5" /></>,
 } as const;
 
+/** One pictogram per meal of the day: sunrise, sun, moon, apple. Shared by the ring, its key and the meal headings. */
+export const SLOT_GLYPHS = {
+  breakfast: <path d="M5 17a7 7 0 0114 0M2 17h20M12 4v3M4.6 9.6l2 2M19.4 9.6l-2 2" />,
+  lunch: <><circle cx="12" cy="12" r="4" /><path d="M12 2.5v2.5M12 19v2.5M2.5 12H5M19 12h2.5M5.3 5.3L7 7M17 17l1.7 1.7M5.3 18.7L7 17M17 7l1.7-1.7" /></>,
+  dinner: <path d="M20 14.5A8.5 8.5 0 119.5 4a6.5 6.5 0 0010.5 10.5z" />,
+  snack: <path d="M12 8.5c-2.2-1.9-6.5-.9-6.5 4 0 4.3 3.3 8.3 6.5 6 3.2 2.3 6.5-1.7 6.5-6 0-4.9-4.3-5.9-6.5-4zM12 8.5c0-2.2 1-3.7 3-4.5" />,
+} as const;
+
+export function SlotIcon({ slot }: { slot: keyof typeof SLOT_GLYPHS }) {
+  return (
+    <span className={`key-icon slot-${slot}`} aria-hidden>
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
+        {SLOT_GLYPHS[slot]}
+      </svg>
+    </span>
+  );
+}
+
 /** Decorative line icon; the control around it carries the accessible name. */
 export function Icon({ name, width = 2 }: { name: keyof typeof PATHS; width?: number }) {
   return (

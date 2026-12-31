@@ -13,7 +13,7 @@ import { addDemoMeals, addMeal, removeMeal, useStore } from "@/lib/store";
 import { SLOTS, type Meal } from "@/lib/types";
 import { CalorieRing, DayStrip, MacroCard, MealThumb, RecentList, WeekSection, mealNames } from "./figures";
 import { useI18n } from "./i18n";
-import { Icon } from "./icons";
+import { Icon, SlotIcon } from "./icons";
 
 const onHash = (listener: () => void) => {
   addEventListener("hashchange", listener);
@@ -190,7 +190,7 @@ export function Today() {
                   return (
                     <div key={slot}>
                       <h3 className="slot-head">
-                        <span><i className={`slot-dot slot-${slot}`} aria-hidden />{t.today.slots[slot]}</span>
+                        <span><SlotIcon slot={slot} />{t.today.slots[slot]}</span>
                         <span className="small muted tabular">{n(sumMeals(inSlot).kcal)} kcal</span>
                       </h3>
                       <ul className="list">
