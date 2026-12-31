@@ -2,585 +2,427 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { say } from "@/lib/announce";
+import { longDate, parseDay, recentMeals, stampFor } from "@/lib/days";
 import { preparePhoto } from "@/lib/image";
+import { GRAMS_MAX, GRAMS_MIN, clampGrams, itemKcal, sumItems } from "@/lib/nutrition";
 import {
-  GRAMS_MAX,
-  GRAMS_MIN,
-  LOW_CONFIDENCE,
-  clampGrams,
-  itemKcal,
-  sumItems,
-} from "@/lib/nutrition";
-import { addMeal } from "@/lib/store";
-import type { AnalyzeResponse, FoodItem } from "@/lib/types";
-import { MacroLine } from "./figures";
+  analyse,
+  forReview,
+  getSession,
+  isUnsure,
+  patchItem,
+  resetScan,
+  setSession,
+  useSession,
+  type Photo,
+  type ReviewItem,
+} from "@/lib/session";
+import { addMeal, updateMealItems, useStore } from "@/lib/store";
+import type { FoodItem, Meal } from "@/lib/types";
+import { MacroLine, RecentList } from "./figures";
 import { useI18n } from "./i18n";
-import { Button, Notice, textLink } from "./ui";
+import { Icon, Notice } from "./icons";
 
-type Photo = { upload: Blob; preview: string; thumbnail: string };
+const FACTORS = [0.5, 1, 1.5, 2]; // portion chips, relative to the estimate
+const FACTOR_LABELS = ["½×", "1×", "1½×", "2×"];
+const SPREAD = 0.3; // how far a flagged, unchecked food may be off; shown as a range, not a point
 
-type Phase =
-  | { name: "capture"; error?: string }
-  | { name: "analysing"; photo: Photo }
-  | { name: "failed"; photo: Photo; offline: boolean }
-  | { name: "review"; photo: Photo | null; source: AnalyzeResponse["source"] | "manual" };
+const focusLater = (selector: string) => requestAnimationFrame(() => document.querySelector<HTMLElement>(selector)?.focus());
 
 export function ScanFlow() {
   const router = useRouter();
   const { locale, t, path } = useI18n();
-  const [phase, setPhase] = useState<Phase>({ name: "capture" });
-  const [items, setItems] = useState<FoodItem[]>([]);
-  const [saveError, setSaveError] = useState(false);
+  const store = useStore();
+  const { phase, items, editing, scanDay, saveError } = useSession();
   const headingRef = useRef<HTMLHeadingElement>(null);
-  const request = useRef<AbortController | null>(null);
+  const back = path("/") + (scanDay ? `#day-${scanDay}` : "");
 
   // Each phase swaps the whole screen, so move focus to its heading for keyboard and screen reader users.
   useEffect(() => {
-    headingRef.current?.focus();
+    scrollTo(0, 0);
+    headingRef.current?.focus({ preventScroll: true });
   }, [phase.name]);
 
-  useEffect(() => () => request.current?.abort(), []);
-
-  async function analyse(photo: Photo) {
-    request.current?.abort();
-    const controller = new AbortController();
-    request.current = controller;
-    setPhase({ name: "analysing", photo });
-    try {
-      const body = new FormData();
-      body.append("image", photo.upload, "meal.jpg");
-      body.append("lang", locale);
-      const res = await fetch("/api/analyze", { method: "POST", body, signal: controller.signal });
-      if (!res.ok) throw new Error(String(res.status));
-      const data = (await res.json()) as AnalyzeResponse;
-      setItems(data.items.map((i) => ({ ...i, id: crypto.randomUUID() })));
-      setPhase({ name: "review", photo, source: data.source });
-    } catch {
-      if (controller.signal.aborted) return;
-      setPhase({ name: "failed", photo, offline: !navigator.onLine });
-    }
+  function start(photo: Photo) {
+    // The estimate may land while the person is on another screen: tell them there.
+    void analyse(photo, locale, (outcome) => {
+      if (!location.pathname.endsWith("/scan")) say(outcome === "ready" ? t.today.pendingReady : t.today.pendingFailed);
+    });
   }
-
   async function onFile(file: File | undefined) {
     if (!file) return;
     try {
-      await analyse(await preparePhoto(file));
+      start(await preparePhoto(file));
     } catch {
-      setPhase({ name: "capture", error: t.scan.photoError });
+      setSession({ phase: { name: "capture", error: t.scan.photoError } });
     }
   }
-
-  function save() {
-    const photo = phase.name === "review" ? phase.photo : null;
-    const ok = addMeal({
+  function leave(to: string) {
+    resetScan();
+    router.push(to);
+  }
+  function relog(source: Meal) {
+    const meal: Meal = {
       id: crypto.randomUUID(),
-      loggedAt: new Date().toISOString(),
-      thumbnail: photo?.thumbnail ?? null,
-      items,
-    });
+      loggedAt: stampFor(scanDay),
+      thumbnail: source.thumbnail,
+      items: source.items.map((i) => ({ ...i, id: crypto.randomUUID() })),
+    };
+    if (!addMeal(meal)) return;
+    setSession({ undo: { type: "logged", id: meal.id } });
+    say(t.today.logged);
+    leave(back);
+  }
+  function save() {
+    // Only the food itself is stored; review-only fields (estimate, confidence, checked) stay behind.
+    const clean: FoodItem[] = items.map(({ id, name, grams, kcalPer100g, proteinPer100g, carbsPer100g, fatPer100g }) => ({
+      id, name, grams, kcalPer100g, proteinPer100g, carbsPer100g, fatPer100g,
+    }));
+    const ok = editing
+      ? updateMealItems(editing, clean)
+      : addMeal({
+          id: crypto.randomUUID(),
+          loggedAt: stampFor(scanDay),
+          thumbnail: phase.name === "review" ? (phase.photo?.thumbnail ?? null) : null,
+          items: clean,
+        });
     if (!ok) {
-      setSaveError(true);
+      setSession({ saveError: true });
       return;
     }
-    // The router keeps this screen mounted while hidden, so clear it for the next scan.
-    setItems([]);
-    setSaveError(false);
-    setPhase({ name: "capture" });
-    router.push(path("/"));
+    setSession({ undo: null });
+    leave(back);
   }
 
-  const title =
-    phase.name === "capture"
-      ? t.scan.titleCapture
-      : phase.name === "analysing"
-        ? t.scan.titleAnalysing
-        : phase.name === "failed"
-          ? t.scan.titleFailed
-          : t.scan.titleReview;
+  const title = editing
+    ? t.scan.titleEdit
+    : { capture: t.scan.titleCapture, analysing: t.scan.titleAnalysing, failed: t.scan.titleFailed, review: t.scan.titleReview }[phase.name];
+  const dayNote =
+    scanDay && !editing ? (
+      <p className="intro" style={{ fontWeight: 500, color: "var(--ink)" }}>{t.scan.loggingFor(longDate(parseDay(scanDay), locale))}</p>
+    ) : null;
+  const recent = phase.name === "capture" && store ? recentMeals(store.meals, scanDay ? parseDay(scanDay) : new Date()) : [];
 
   return (
     <>
-      <header className="flex items-center justify-between pt-6">
-        <Link
-          href={path("/")}
-          className="-ml-2 inline-flex min-h-11 items-center gap-1 rounded-sq px-2 font-medium hover:bg-surface"
-        >
-          <svg aria-hidden viewBox="0 0 24 24" className="size-5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-            <path d="M15 5l-7 7 7 7" />
-          </svg>
+      <header>
+        {/* Leaving an edit drops it; a photo estimate is kept and waits on Today. */}
+        <Link className="back" href={back} onClick={() => editing && resetScan()}>
+          <Icon name="back" />
           {t.scan.back}
         </Link>
       </header>
 
-      <main id="main" className="flex flex-1 flex-col pt-4 pb-40">
-        <h1
-          ref={headingRef}
-          tabIndex={-1}
-          className="t-page focus-visible:outline-none"
-        >
-          {title}
-        </h1>
+      <main id="main" className="scan-main">
+        <h1 ref={headingRef} tabIndex={-1} className="t-page">{title}</h1>
 
         {phase.name === "capture" && (
-          <Capture
-            error={phase.error}
-            onFile={onFile}
-            onManual={() => {
-              setItems([]);
-              setPhase({ name: "review", photo: null, source: "manual" });
-            }}
-          />
+          <>
+            {dayNote}
+            <p className="intro">{t.scan.hint}</p>
+            <div className="placeholder" aria-hidden><Icon name="camera" /></div>
+            {phase.error ? <div role="alert"><Notice tone="error" title={phase.error} /></div> : null}
+            <Capture onFile={onFile} />
+            {recent.length ? (
+              <section className="section" aria-labelledby="again-h">
+                <h2 id="again-h" className="t-section">{t.scan.recent}</h2>
+                <RecentList meals={recent} onLog={relog} />
+              </section>
+            ) : null}
+          </>
         )}
 
         {phase.name === "analysing" && (
-          <div className="mt-6">
+          <>
             <PhotoFrame src={phase.photo.preview} />
-            <div role="status" className="mt-6">
-              <p className="font-medium">{t.scan.analysing}</p>
-              <p className="text-sm text-muted">{t.scan.analysingHint}</p>
+            <div role="status" style={{ marginTop: 24 }}>
+              <p style={{ fontWeight: 500 }}>{t.scan.analysing}</p>
+              <p className="small muted">{t.scan.analysingHint} {t.scan.analysingLeave}</p>
             </div>
-            <div aria-hidden className="mt-5 space-y-3">
-              <div className="skeleton h-20" />
-              <div className="skeleton h-20" />
-              <div className="skeleton h-20" />
+            <div className="list" aria-hidden style={{ marginTop: 20 }}>
+              <div className="skeleton" /><div className="skeleton" /><div className="skeleton" />
             </div>
-            <Button
-              variant="secondary"
-              className="mt-6 w-full"
-              onClick={() => {
-                request.current?.abort();
-                setPhase({ name: "capture" });
-              }}
-            >
-              {t.scan.cancel}
-            </Button>
-          </div>
+            <button type="button" className="btn btn-secondary btn-block" style={{ marginTop: 24 }} onClick={resetScan}>{t.scan.cancel}</button>
+          </>
         )}
 
         {phase.name === "failed" && (
-          <div className="mt-6">
+          <>
             <PhotoFrame src={phase.photo.preview} />
-            <div role="alert" className="mt-6">
-              <Notice tone="error" title={phase.offline ? t.scan.failedOffline : t.scan.failedOnline} />
-            </div>
-            <div className="mt-6 grid gap-3">
-              <Button onClick={() => analyse(phase.photo)}>{t.scan.retry}</Button>
-              <Button
-                variant="secondary"
-                onClick={() => {
-                  setItems([]);
-                  setPhase({ name: "review", photo: phase.photo, source: "manual" });
-                }}
-              >
+            <div role="alert"><Notice tone="error" title={phase.offline ? t.scan.failedOffline : t.scan.failedOnline} /></div>
+            <div className="stack" style={{ marginTop: 24 }}>
+              <button type="button" className="btn btn-primary" onClick={() => start(phase.photo)}>{t.scan.retry}</button>
+              <button type="button" className="btn btn-secondary" onClick={() => setSession({ items: [], phase: { name: "review", photo: phase.photo, source: "manual" } })}>
                 {t.scan.enterMyself}
-              </Button>
+              </button>
             </div>
-          </div>
+          </>
         )}
 
         {phase.name === "review" && (
-          <Review
-            photo={phase.photo}
-            source={phase.source}
-            items={items}
-            setItems={setItems}
-            saveError={saveError}
-            onSave={save}
-            onRetake={() => setPhase({ name: "capture" })}
-          />
+          <>
+            {dayNote}
+            <p className="intro">{editing ? t.scan.introEdit : phase.source === "manual" ? t.scan.introManual : t.scan.introEstimate}</p>
+            {phase.photo ? (
+              <>
+                <PhotoFrame src={phase.photo.preview} />
+                <button type="button" className="text-link small" style={{ marginTop: 4 }} onClick={resetScan}>{t.scan.retake}</button>
+              </>
+            ) : null}
+            {phase.source === "stub" ? <Notice tone="caution" title={t.scan.stubTitle}>{t.scan.stubBody}</Notice> : null}
+            <h2 className="t-section" style={{ marginTop: 32 }}>{t.scan.count(items.length)}</h2>
+            {items.length ? (
+              <ul className="list">{items.map((item) => <ItemRow key={item.id} item={item} />)}</ul>
+            ) : (
+              <p className="muted" style={{ marginTop: 8 }}>{phase.source === "manual" ? t.scan.emptyManual : t.scan.emptyEstimate}</p>
+            )}
+            <AddFood />
+
+            <div className="action-bar">
+              <div>
+                {saveError ? <p role="alert" className="error-text" style={{ margin: "0 0 8px" }}>{t.scan.saveError}</p> : null}
+                <div className="totals-row">
+                  <Totals items={items} />
+                  <button type="button" className="btn btn-primary" disabled={!items.length} onClick={save}>
+                    {editing ? t.scan.saveChanges : t.scan.log}
+                  </button>
+                </div>
+              </div>
+            </div>
+          </>
         )}
       </main>
     </>
   );
 }
 
-function Capture({
-  error,
-  onFile,
-  onManual,
-}: {
-  error?: string;
-  onFile: (file: File | undefined) => void;
-  onManual: () => void;
-}) {
+function Capture({ onFile }: { onFile: (file: File | undefined) => void }) {
   const { t } = useI18n();
   const camera = useRef<HTMLInputElement>(null);
   const library = useRef<HTMLInputElement>(null);
+  const pick = (e: React.ChangeEvent<HTMLInputElement>) => {
+    onFile(e.target.files?.[0]);
+    e.target.value = ""; // choosing the same photo again must fire again
+  };
   return (
-    <div className="mt-3 flex flex-1 flex-col">
-      <p className="max-w-sm text-muted">
-        {t.scan.hint}
-      </p>
-
-      <div aria-hidden className="mt-6 grid aspect-[16/9] place-items-center rounded-big bg-surface text-faint">
-        <svg viewBox="0 0 24 24" className="size-12" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-          <path d="M4 8h3l2-3h6l2 3h3v11H4z" />
-          <circle cx="12" cy="13" r="3.5" />
-        </svg>
-      </div>
-
-      {error ? (
-        <div role="alert" className="mt-4">
-          <Notice tone="error" title={error} />
-        </div>
-      ) : null}
-
-      {/* The native file input is the most reliable camera entry point on mobile browsers:
-          no permission prompt to design around, and it falls back to a file picker on desktop. */}
-      <input
-        ref={camera}
-        type="file"
-        accept="image/*"
-        capture="environment"
-        hidden
-        onChange={(e) => {
-          onFile(e.target.files?.[0]);
-          e.target.value = "";
-        }}
-      />
-      <input
-        ref={library}
-        type="file"
-        accept="image/*"
-        hidden
-        onChange={(e) => {
-          onFile(e.target.files?.[0]);
-          e.target.value = "";
-        }}
-      />
-
-      <div className="mt-6 grid gap-3">
-        <Button onClick={() => camera.current?.click()}>
-          {t.scan.take}
-        </Button>
-        <Button variant="secondary" onClick={() => library.current?.click()}>
-          {t.scan.library}
-        </Button>
-        <button type="button" onClick={onManual} className={`${textLink} justify-center`}>
+    <>
+      {/* The native file input is the camera entry point: it needs no permission prompt and falls back to a file picker. */}
+      <input ref={camera} type="file" accept="image/*" capture="environment" hidden onChange={pick} data-testid="file-camera" />
+      <input ref={library} type="file" accept="image/*" hidden onChange={pick} />
+      <div className="stack" style={{ marginTop: 24 }}>
+        <button type="button" className="btn btn-primary" onClick={() => camera.current?.click()}>{t.scan.take}</button>
+        <button type="button" className="btn btn-secondary" onClick={() => library.current?.click()}>{t.scan.library}</button>
+        <button type="button" className="text-link" onClick={() => setSession({ items: [], phase: { name: "review", photo: null, source: "manual" } })}>
           {t.scan.manual}
         </button>
       </div>
-    </div>
+    </>
   );
 }
 
 function PhotoFrame({ src }: { src: string }) {
   const { t } = useI18n();
-  return (
-    // eslint-disable-next-line @next/next/no-img-element -- local data URL, nothing to optimise
-    <img
-      src={src}
-      alt={t.scan.photoAlt}
-      className="aspect-[4/3] w-full rounded-big bg-sunk-2 object-cover"
-    />
-  );
+  // eslint-disable-next-line @next/next/no-img-element -- local data URL, nothing to optimise
+  return <img className="photo" src={src} alt={t.scan.photoAlt} />;
 }
 
-function Review({
-  photo,
-  source,
-  items,
-  setItems,
-  saveError,
-  onSave,
-  onRetake,
-}: {
-  photo: Photo | null;
-  source: AnalyzeResponse["source"] | "manual";
-  items: FoodItem[];
-  setItems: React.Dispatch<React.SetStateAction<FoodItem[]>>;
-  saveError: boolean;
-  onSave: () => void;
-  onRetake: () => void;
-}) {
+function ItemRow({ item }: { item: ReviewItem }) {
   const { t, n } = useI18n();
-  const totals = sumItems(items);
-  const [announce, setAnnounce] = useState("");
-  const update = (id: string, patch: Partial<FoodItem>) =>
-    setItems((list) => list.map((i) => (i.id === id ? { ...i, ...patch } : i)));
+  const d = t.scan;
+  const [draft, setDraft] = useState<string | null>(null); // grams while typing; may be empty
+  const unsure = isUnsure(item);
+  const setGrams = (grams: number) => patchItem(item.id, { grams: clampGrams(grams), confirmed: true });
 
   return (
-    <div className="mt-3">
-      <p className="max-w-sm text-muted">
-        {source === "manual" ? t.scan.introManual : t.scan.introEstimate}
-      </p>
-
-      {photo ? (
-        <div className="mt-5">
-          <PhotoFrame src={photo.preview} />
-          <button
-            type="button"
-            onClick={onRetake}
-            className={`${textLink} mt-1 text-sm`}
-          >
-            {t.scan.retake}
-          </button>
-        </div>
-      ) : null}
-
-      {source === "stub" ? (
-        <div className="mt-4">
-          <Notice tone="caution" title={t.scan.stubTitle}>
-            {t.scan.stubBody}
-          </Notice>
-        </div>
-      ) : null}
-
-      <h2 className="mt-8 t-section">
-        {t.scan.count(items.length)}
-      </h2>
-
-      {items.length === 0 ? (
-        <p className="mt-2 text-muted">
-          {source === "manual" ? t.scan.emptyManual : t.scan.emptyEstimate}
-        </p>
-      ) : (
-        <ul className="mt-4 space-y-3">
-          {items.map((item) => (
-            <ItemRow
-              key={item.id}
-              item={item}
-              onChange={(patch) => update(item.id, patch)}
-              onRemove={() => {
-                setItems((list) => list.filter((i) => i.id !== item.id));
-                setAnnounce(t.scan.announceRemoved(item.name));
-              }}
-            />
-          ))}
-        </ul>
-      )}
-
-      <AddItem
-        onAdd={(item) => {
-          setItems((list) => [...list, item]);
-          setAnnounce(t.scan.announceAdded(item.name, itemKcal(item)));
-        }}
-      />
-
-      <p aria-live="polite" className="sr-only">
-        {announce}
-      </p>
-
-      {/* On the page background, not white: white cards scroll underneath and there are no shadows to separate them. */}
-      <div className="fixed inset-x-0 bottom-0 bg-gradient-to-t from-paper from-80% to-transparent pt-10 pb-[max(1rem,env(safe-area-inset-bottom))]">
-        <div className="mx-auto w-full max-w-xl px-5 sm:px-6">
-          {saveError ? (
-            <p role="alert" className="mb-2 text-sm font-medium text-negative-ink">
-              {t.scan.saveError}
-            </p>
-          ) : null}
-          <div className="flex items-center justify-between gap-4">
-            <div>
-              <p className="text-[1.75rem] leading-none font-semibold tracking-[-0.03em] tabular">
-                {n(totals.kcal)} <span className="text-base font-medium tracking-normal">kcal</span>
-              </p>
-              <MacroLine totals={totals} />
-            </div>
-            <Button disabled={items.length === 0} onClick={onSave} className="shrink-0">
-              {t.scan.log}
-            </Button>
-          </div>
-        </div>
-      </div>
-    </div>
-  );
-}
-
-function ItemRow({
-  item,
-  onChange,
-  onRemove,
-}: {
-  item: FoodItem;
-  onChange: (patch: Partial<FoodItem>) => void;
-  onRemove: () => void;
-}) {
-  const { t, n } = useI18n();
-  const uid = useId();
-  const unsure = item.confidence !== undefined && item.confidence < LOW_CONFIDENCE;
-  // Keep the raw text while typing so the field can be empty mid-edit; commit a clamped number on blur.
-  const [draft, setDraft] = useState<string | null>(null);
-  const step = (delta: number) => onChange({ grams: clampGrams(item.grams + delta) });
-
-  return (
-    <li className="rounded-card bg-surface p-4">
-      <div className="flex items-start gap-2">
-        <div className="min-w-0 flex-1">
-          <label htmlFor={`${uid}-name`} className="sr-only">
-            {t.scan.foodName}
-          </label>
-          <input
-            id={`${uid}-name`}
-            value={item.name}
-            onChange={(e) => onChange({ name: e.target.value })}
-            className="field -mx-2 min-h-11 w-[calc(100%+1rem)] rounded-sq bg-transparent px-2 text-lg font-semibold tracking-[-0.01em] hover:bg-sunk"
-          />
+    <li className="card">
+      <div className="item-head">
+        <div>
+          <label className="sr-only" htmlFor={`name-${item.id}`}>{d.foodName}</label>
+          <input className="name-input" id={`name-${item.id}`} autoComplete="off" value={item.name} onChange={(e) => patchItem(item.id, { name: e.target.value })} />
           {unsure ? (
-            <p id={`${uid}-unsure`} className="mt-1 inline-flex items-center gap-1.5 rounded-full bg-warning-tint px-3 py-1 text-[0.8125rem] font-semibold text-ink">
-              <svg aria-hidden viewBox="0 0 16 16" className="size-3.5" fill="currentColor">
-                <path d="M8 1l7 13H1L8 1zm-.75 5v4h1.5V6h-1.5zm0 5v1.5h1.5V11h-1.5z" />
-              </svg>
-              {t.scan.unsure}
+            <p className="unsure-row">
+              <span className="pill" id={`unsure-${item.id}`}><Icon name="caution" />{d.unsure}</span>
+              <button
+                type="button"
+                className="text-link small"
+                onClick={() => {
+                  patchItem(item.id, { confirmed: true });
+                  focusLater(`#por-1-${CSS.escape(item.id)}`);
+                }}
+              >
+                {d.looksRight}
+              </button>
             </p>
           ) : null}
         </div>
         <button
           type="button"
-          onClick={onRemove}
-          aria-label={t.scan.remove(item.name)}
-          className="-mr-1 grid size-11 shrink-0 place-items-center rounded-sq text-muted hover:bg-sunk hover:text-ink"
+          className="icon-btn"
+          aria-label={d.remove(item.name)}
+          onClick={() => {
+            setSession({ items: getSession().items.filter((i) => i.id !== item.id) });
+            say(d.announceRemoved(item.name));
+            focusLater("#add-open, #add-name");
+          }}
         >
-          <svg aria-hidden viewBox="0 0 24 24" className="size-5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
-            <path d="M6 6l12 12M18 6L6 18" />
-          </svg>
+          <Icon name="close" />
         </button>
       </div>
 
-      <div className="mt-3 flex items-center justify-between gap-3">
-        <div role="group" aria-label={t.scan.portion(item.name)} className="flex items-center rounded-field bg-sunk">
-          <StepButton label={t.scan.less(item.name)} disabled={item.grams <= GRAMS_MIN} onClick={() => step(-10)}>
-            <path d="M5 12h14" />
-          </StepButton>
-          <label htmlFor={`${uid}-grams`} className="sr-only">
-            {t.scan.grams(item.name)}
-          </label>
+      <div className="portion-chips" role="group" aria-label={d.portionSize(item.name)}>
+        {FACTORS.map((factor, i) => (
+          <button
+            key={factor}
+            type="button"
+            className="chip"
+            id={`por-${i}-${item.id}`}
+            aria-pressed={item.grams === clampGrams(item.baseGrams * factor)}
+            aria-label={d.portionNames[i]}
+            onClick={() => setGrams(item.baseGrams * factor)}
+          >
+            {FACTOR_LABELS[i]}
+          </button>
+        ))}
+      </div>
+
+      <div className="item-row">
+        <div className="stepper" role="group" aria-label={d.portion(item.name)}>
+          <button type="button" aria-label={d.less(item.name)} disabled={item.grams <= GRAMS_MIN} onClick={() => setGrams(item.grams - 10)}>
+            <Icon name="minus" width={2.5} />
+          </button>
+          <label className="sr-only" htmlFor={`grams-${item.id}`}>{d.grams(item.name)}</label>
           <input
-            id={`${uid}-grams`}
+            className="grams-input tabular"
+            id={`grams-${item.id}`}
             inputMode="numeric"
-            aria-describedby={unsure ? `${uid}-unsure` : undefined}
+            autoComplete="off"
+            aria-describedby={unsure ? `unsure-${item.id}` : undefined}
             value={draft ?? String(item.grams)}
             onChange={(e) => {
-              const text = e.target.value.replace(/[^\d]/g, "").slice(0, 4);
-              setDraft(text);
-              if (text) onChange({ grams: clampGrams(Number(text)) });
+              const digits = e.target.value.replace(/[^\d]/g, "").slice(0, 4);
+              setDraft(digits);
+              if (digits) setGrams(Number(digits));
             }}
+            // Leaving the field shows the value actually used (it may have been empty or out of range).
             onBlur={() => setDraft(null)}
-            className="field min-h-12 w-14 bg-transparent text-center text-lg font-semibold tabular"
           />
-          <span aria-hidden className="pr-1 text-muted">
-            g
-          </span>
-          <StepButton label={t.scan.more(item.name)} disabled={item.grams >= GRAMS_MAX} onClick={() => step(10)}>
-            <path d="M5 12h14M12 5v14" />
-          </StepButton>
+          <span className="unit" aria-hidden>g</span>
+          <button type="button" aria-label={d.more(item.name)} disabled={item.grams >= GRAMS_MAX} onClick={() => { setDraft(null); setGrams(item.grams + 10); }}>
+            <Icon name="plus" width={2.5} />
+          </button>
         </div>
-        <p className="text-right">
-          <span className="text-xl font-semibold tabular">{n(itemKcal(item))}</span>{" "}
-          <span className="text-sm text-muted">kcal</span>
-        </p>
+        <p className="item-kcal"><strong className="tabular">{n(itemKcal(item))}</strong> <span className="small muted">kcal</span></p>
       </div>
     </li>
   );
 }
 
-function StepButton({
-  label,
-  children,
-  ...props
-}: { label: string; children: React.ReactNode } & React.ComponentProps<"button">) {
+function Totals({ items }: { items: ReviewItem[] }) {
+  const { t, n } = useI18n();
+  const totals = sumItems(items);
+  const flagged = items.filter(isUnsure);
+  if (flagged.length) {
+    // A point value would claim more than a photo can know: show a range until the flagged foods are checked.
+    const doubt = flagged.reduce((a, item) => a + itemKcal(item), 0) * SPREAD;
+    const lo = n(Math.max(0, Math.round((totals.kcal - doubt) / 10) * 10));
+    const hi = n(Math.round((totals.kcal + doubt) / 10) * 10);
+    return (
+      <div id="totals">
+        <p className="total-kcal is-range tabular">
+          <span className="sr-only">{t.scan.rangeLabel(lo, hi)}</span>
+          <span aria-hidden>{lo}–{hi} <span>kcal</span></span>
+        </p>
+        <p className="range-hint">{t.scan.rangeHint(flagged.length)}</p>
+      </div>
+    );
+  }
   return (
-    <button
-      type="button"
-      aria-label={label}
-      {...props}
-      className="grid size-12 place-items-center rounded-field hover:bg-sunk-2 disabled:cursor-not-allowed disabled:text-faint disabled:hover:bg-transparent"
-    >
-      <svg aria-hidden viewBox="0 0 24 24" className="size-5" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round">
-        {children}
-      </svg>
-    </button>
+    <div id="totals">
+      <p className="total-kcal tabular">{n(totals.kcal)} <span>kcal</span></p>
+      <MacroLine totals={totals} />
+    </div>
   );
 }
 
-function AddItem({ onAdd }: { onAdd: (item: FoodItem) => void }) {
+type AddErrors = { name?: string; grams?: string; kcal?: string };
+
+function AddFood() {
   const { t, n } = useI18n();
-  const uid = useId();
+  const d = t.scan;
   const [open, setOpen] = useState(false);
-  const [errors, setErrors] = useState<{ name?: string; grams?: string; kcal?: string }>({});
-  const nameRef = useRef<HTMLInputElement>(null);
+  const [draft, setDraft] = useState({ name: "", grams: "100", kcal: "" });
+  const [errors, setErrors] = useState<AddErrors>({});
 
-  useEffect(() => {
-    if (open) nameRef.current?.focus();
-  }, [open]);
-
-  if (!open) {
+  if (!open)
     return (
-      <Button variant="secondary" className="mt-4 w-full" onClick={() => setOpen(true)}>
-        {t.scan.addFood}
-      </Button>
+      <button type="button" id="add-open" className="btn btn-secondary btn-block" style={{ marginTop: 16 }} onClick={() => { setOpen(true); focusLater("#add-name"); }}>
+        {d.addFood}
+      </button>
     );
-  }
 
-  const field =
-    "field mt-1.5 min-h-14 w-full rounded-field bg-sunk px-4 text-base";
+  const close = () => {
+    setOpen(false);
+    setErrors({});
+    focusLater("#add-open");
+  };
+  const field = (key: keyof AddErrors) => ({
+    value: draft[key],
+    onChange: (e: React.ChangeEvent<HTMLInputElement>) => setDraft({ ...draft, [key]: e.target.value }),
+    "aria-invalid": errors[key] ? (true as const) : undefined,
+    "aria-describedby": errors[key] ? `add-${key}-err` : undefined,
+  });
+  const message = (key: keyof AddErrors) => (errors[key] ? <p className="error-text" id={`add-${key}-err`}>{errors[key]}</p> : null);
 
   return (
     <form
+      className="card"
       noValidate
-      className="mt-4 rounded-card bg-surface p-4"
+      style={{ marginTop: 16 }}
       onSubmit={(e) => {
         e.preventDefault();
-        const form = e.currentTarget;
-        const data = new FormData(form);
-        const name = String(data.get("name")).trim();
-        const grams = Number(data.get("grams"));
-        const kcal = Number(data.get("kcal"));
-        const next: typeof errors = {};
-        if (!name) next.name = t.scan.errName;
-        if (!Number.isFinite(grams) || grams < GRAMS_MIN || grams > GRAMS_MAX)
-          next.grams = t.scan.errGrams(n(GRAMS_MIN), n(GRAMS_MAX));
-        if (data.get("kcal") === "" || !Number.isFinite(kcal) || kcal < 0 || kcal > 900)
-          next.kcal = t.scan.errKcal;
+        const name = draft.name.trim();
+        const grams = Number(draft.grams);
+        const kcal = Number(draft.kcal.replace(",", ".")); // Polish keyboards type a decimal comma
+        const next: AddErrors = {};
+        if (!name) next.name = d.errName;
+        if (draft.grams.trim() === "" || !Number.isFinite(grams) || grams < GRAMS_MIN || grams > GRAMS_MAX) next.grams = d.errGrams(n(GRAMS_MIN), n(GRAMS_MAX));
+        if (draft.kcal.trim() === "" || !Number.isFinite(kcal) || kcal < 0 || kcal > 900) next.kcal = d.errKcal;
         setErrors(next);
-        const firstInvalid = (["name", "grams", "kcal"] as const).find((k) => next[k]);
+        const firstInvalid = (["name", "grams", "kcal"] as const).find((key) => next[key]);
         if (firstInvalid) {
-          (form.elements.namedItem(firstInvalid) as HTMLInputElement).focus();
+          focusLater(`#add-${firstInvalid}`);
           return;
         }
-        onAdd({
-          id: crypto.randomUUID(),
-          name,
-          grams: clampGrams(grams),
-          kcalPer100g: kcal,
-          proteinPer100g: 0,
-          carbsPer100g: 0,
-          fatPer100g: 0,
-        });
-        setOpen(false);
+        const item = forReview({ id: crypto.randomUUID(), name, grams: clampGrams(grams), kcalPer100g: kcal, proteinPer100g: 0, carbsPer100g: 0, fatPer100g: 0 }, true);
+        setSession({ items: [...getSession().items, item] });
+        say(d.announceAdded(name, itemKcal(item)));
+        setDraft({ name: "", grams: "100", kcal: "" });
+        close();
       }}
     >
-      <h3 className="text-lg font-semibold tracking-[-0.01em]">{t.scan.addFood}</h3>
-      <div className="mt-3">
-        <label htmlFor={`${uid}-n`} className="text-sm font-medium">
-          {t.scan.name}
-        </label>
-        <input ref={nameRef} id={`${uid}-n`} name="name" autoComplete="off" aria-invalid={errors.name ? true : undefined} aria-describedby={errors.name ? `${uid}-ne` : undefined} className={field} />
-        {errors.name ? <p id={`${uid}-ne`} className="mt-1 text-sm font-medium text-negative-ink">{errors.name}</p> : null}
+      <h3 style={{ fontSize: "1.125rem", fontWeight: 600, letterSpacing: "-0.01em" }}>{d.addFood}</h3>
+      <div style={{ marginTop: 12 }}>
+        <label className="label" htmlFor="add-name">{d.name}</label>
+        <input className="field on-surface" id="add-name" autoComplete="off" {...field("name")} />
+        {message("name")}
       </div>
-      <div className="mt-3 grid grid-cols-2 gap-3">
+      <div className="add-grid">
         <div>
-          <label htmlFor={`${uid}-g`} className="text-sm font-medium">
-            {t.scan.weight}
-          </label>
-          <input id={`${uid}-g`} name="grams" inputMode="numeric" defaultValue="100" aria-invalid={errors.grams ? true : undefined} aria-describedby={errors.grams ? `${uid}-ge` : undefined} className={`${field} tabular`} />
+          <label className="label" htmlFor="add-grams">{d.weight}</label>
+          <input className="field on-surface tabular" id="add-grams" inputMode="numeric" autoComplete="off" {...field("grams")} />
         </div>
         <div>
-          <label htmlFor={`${uid}-k`} className="text-sm font-medium">
-            {t.scan.kcalPer100}
-          </label>
-          <input id={`${uid}-k`} name="kcal" inputMode="numeric" aria-invalid={errors.kcal ? true : undefined} aria-describedby={errors.kcal ? `${uid}-ke` : undefined} className={`${field} tabular`} />
+          <label className="label" htmlFor="add-kcal">{d.kcalPer100}</label>
+          <input className="field on-surface tabular" id="add-kcal" inputMode="decimal" autoComplete="off" {...field("kcal")} />
         </div>
       </div>
-      {errors.grams ? <p id={`${uid}-ge`} className="mt-1 text-sm font-medium text-negative-ink">{errors.grams}</p> : null}
-      {errors.kcal ? <p id={`${uid}-ke`} className="mt-1 text-sm font-medium text-negative-ink">{errors.kcal}</p> : null}
-      <div className="mt-4 flex gap-3">
-        <Button type="submit" className="flex-1">
-          {t.scan.add}
-        </Button>
-        <Button variant="sunk" onClick={() => setOpen(false)}>
-          {t.scan.cancel}
-        </Button>
+      {message("grams")}
+      {message("kcal")}
+      <div className="add-actions">
+        <button type="submit" className="btn btn-primary">{d.add}</button>
+        <button type="button" className="btn btn-sunk" onClick={close}>{d.cancel}</button>
       </div>
     </form>
   );

@@ -30,11 +30,13 @@ Camera capture needs HTTPS (or `localhost`). To try it on a phone, use a tunnel 
 - `src/lib/i18n.ts` holds every UI string for both languages; `src/proxy.ts` redirects to the right language.
 - `src/lib/store.ts` is the only module that touches persistence.
 - `src/components/scan-flow.tsx` is the capture → analysing → review state machine.
-- `src/app/globals.css` holds the Warm Neutral UI design tokens (colour, type, radius).
+- `src/app/app.css` is the one stylesheet: Warm Neutral UI tokens, the dark theme and data colours (both proposals beyond the style spec), and every component class. There is no CSS framework. The artifact uses a copy of it.
+- `src/lib/session.ts` holds the scan in progress, outside the scan screen, so an estimate keeps running while you are elsewhere. `src/lib/store.ts` is the saved log and validates everything it reads.
+- A past day is `/#day-YYYY-MM-DD` on the Today screen.
 
 ## Artifact prototype
 
-`artifact/` is a static, no-build copy of the app for sharing as a Claude artifact: `index.html`, `styles.css`, `app.js` (view layer) and `lib/`, which is generated from `src/lib` with `node artifact/build-lib.mjs`. It has no server: `recognise.js` asks Claude to read the photo through the artifact `sample` capability (declared with `images: true`), and falls back to the sample plates where that is unavailable.
+`artifact/` is a static, no-build copy of the app for sharing as a Claude artifact: `index.html`, `styles.css`, `app.js` (view layer) and `lib/` and `styles.css`, which are generated from `src/lib` and `src/app/app.css` with `node artifact/build-lib.mjs`. It has no server: `recognise.js` asks Claude to read the photo through the artifact `sample` capability (declared with `images: true`), and falls back to the sample plates where that is unavailable.
 
 ## Product notes
 

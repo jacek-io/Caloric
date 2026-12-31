@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { Instrument_Sans } from "next/font/google";
 import { notFound } from "next/navigation";
+import { Chrome } from "@/components/chrome";
 import { LocaleProvider } from "@/components/i18n";
 import { dictionaries, isLocale, locales } from "@/lib/i18n";
 import "../globals.css";
@@ -27,7 +28,10 @@ export async function generateMetadata({ params }: LayoutProps<"/[lang]">): Prom
 }
 
 export const viewport: Viewport = {
-  themeColor: "#eceae6",
+  themeColor: [
+    { media: "(prefers-color-scheme: light)", color: "#eceae6" },
+    { media: "(prefers-color-scheme: dark)", color: "#161514" },
+  ],
   width: "device-width",
   initialScale: 1,
   viewportFit: "cover",
@@ -37,19 +41,14 @@ export default async function RootLayout({ children, params }: LayoutProps<"/[la
   const { lang } = await params;
   if (!isLocale(lang)) notFound();
   return (
-    <html lang={lang} className={`${body.variable} h-full antialiased`}>
-      <body className="min-h-full">
-        <a
-          href="#main"
-          className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-50 focus:rounded-field focus:bg-ink focus:px-4 focus:py-3 focus:text-white"
-        >
-          {dictionaries[lang].skip}
-        </a>
+    <html lang={lang} className={body.variable}>
+      <body>
+        <a className="skip" href="#main">{dictionaries[lang].skip}</a>
         <LocaleProvider locale={lang}>
-          <div className="mx-auto flex min-h-dvh w-full max-w-xl flex-col px-5 sm:px-6">
-            {children}
-          </div>
+          <div className="shell">{children}</div>
         </LocaleProvider>
+        <div className="sr-only" id="live" role="status" aria-live="polite" />
+        <Chrome />
       </body>
     </html>
   );

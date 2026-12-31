@@ -1,4 +1,5 @@
-/* Warm Neutral UI tokens, copied 1:1 from the style spec.
+/* One stylesheet for the app and the artifact prototype (artifact/styles.css is a copy made by artifact/build-lib.mjs).
+   Warm Neutral UI tokens, copied 1:1 from the style spec.
    White elements sit on warm grey: no outlines, no shadows, no gradients.
    Action is black; colour only carries meaning. */
 :root {
@@ -28,7 +29,7 @@
   --carbs: #d28e05;
   --fat: #00b894;
   --energy-deep: #b8410e; /* second lap of the ring, once the goal is passed */
-  --font: "Instrument Sans", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font: var(--font-body, "Instrument Sans"), ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
   --r-sq: 16px;
   --r-field: 18px;
   --r-card: 24px;
@@ -216,7 +217,8 @@ main { flex: 1; }
 .week-stats dt { font-size: 0.8125rem; font-weight: 500; color: var(--ink-2); }
 .week-stats dd { margin-top: 2px; font-size: 1.125rem; font-weight: 600; }
 .week-soon { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--line); }
-.macro-line { display: flex; gap: 12px; margin-top: 6px; }
+.macro-line { display: flex; flex-wrap: wrap; gap: 2px 12px; margin-top: 6px; }
+.macro-line > span { white-space: nowrap; }
 .macro-line .swatch { width: 8px; height: 8px; margin-right: 5px; }
 .toast {
   display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 12px;
@@ -275,7 +277,7 @@ main { flex: 1; }
 }
 .totals-row { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
 .total-kcal { font-size: 1.75rem; line-height: 1; font-weight: 600; letter-spacing: -0.03em; }
-.total-kcal span { font-size: 1rem; font-weight: 500; letter-spacing: 0; }
+.total-kcal span span, .total-kcal > span:not(.sr-only):not([aria-hidden]) { font-size: 1rem; font-weight: 500; letter-spacing: 0; }
 
 /* Scan */
 .back {

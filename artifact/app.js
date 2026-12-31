@@ -543,11 +543,11 @@ function totalsHTML() {
     const doubt = flagged.reduce((a, item) => a + itemKcal(item), 0) * SPREAD;
     const lo = n(Math.max(0, Math.round((totals.kcal - doubt) / 10) * 10));
     const hi = n(Math.round((totals.kcal + doubt) / 10) * 10);
-    return `<p class="total-kcal is-range tabular" aria-label="${esc(d.rangeLabel(lo, hi))}">${lo}–${hi} <span>kcal</span></p>
+    return `<p class="total-kcal is-range tabular"><span class="sr-only">${esc(d.rangeLabel(lo, hi))}</span><span aria-hidden="true">${lo}–${hi} <span>kcal</span></span></p>
       <p class="range-hint">${esc(d.rangeHint(flagged.length))}</p>`;
   }
   return `<p class="total-kcal tabular">${n(totals.kcal)} <span>kcal</span></p>
-    <p class="macro-line small muted tabular" aria-label="${esc(d.macros(totals.protein, totals.carbs, totals.fat))}">${[
+    <p class="macro-line small muted tabular"><span class="sr-only">${esc(d.macros(totals.protein, totals.carbs, totals.fat))}</span>${[
       ["protein", totals.protein],
       ["carbs", totals.carbs],
       ["fat", totals.fat],

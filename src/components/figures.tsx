@@ -1,94 +1,65 @@
 "use client";
 
-import { useState } from "react";
-import { isSameLocalDay, sumMeals } from "@/lib/nutrition";
+import type { CSSProperties } from "react";
+import { dayKey, longDate, macroTargets } from "@/lib/days";
+import { isSameLocalDay, sumItems, sumMeals } from "@/lib/nutrition";
 import type { Meal, Totals } from "@/lib/types";
 import { useI18n } from "./i18n";
+import { Icon } from "./icons";
 
 const RING_R = 92;
 const RING_C = 2 * Math.PI * RING_R;
 
-/** Calorie ring: eaten against the goal. The number in the middle is the headline; the ring is the meter. */
+/** Calorie ring. Arc and number say the same thing: how much is eaten. Past the goal, a second lap starts in a darker step. */
 export function CalorieRing({ eaten, goal }: { eaten: number; goal: number }) {
   const { t, n } = useI18n();
-  const remaining = goal - eaten;
   const share = Math.min(1, eaten / goal);
+  const over = eaten > goal ? Math.min(1, (eaten - goal) / goal) : 0;
+  const arc = (className: string, part: number) => (
+    <circle className={className} cx="104" cy="104" r={RING_R} strokeDasharray={RING_C} strokeDashoffset={RING_C * (1 - part)} transform="rotate(-90 104 104)" />
+  );
   return (
-    <div className="mt-3 grid place-items-center rounded-big bg-surface px-4 py-6">
+    <div className="card ring-card">
       <div
+        className="ring"
         role="progressbar"
         aria-label={t.today.progressLabel}
         aria-valuemin={0}
         aria-valuemax={goal}
         aria-valuenow={Math.min(eaten, goal)}
         aria-valuetext={t.today.progressText(n(eaten), n(goal))}
-        className="relative aspect-square w-full max-w-62"
       >
-        <svg viewBox="0 0 208 208" aria-hidden className="size-full fill-none stroke-16">
-          <circle cx="104" cy="104" r={RING_R} className="stroke-energy-track" />
-          {share > 0 ? (
-            <circle
-              cx="104"
-              cy="104"
-              r={RING_R}
-              strokeLinecap="round"
-              strokeDasharray={RING_C}
-              strokeDashoffset={RING_C * (1 - share)}
-              transform="rotate(-90 104 104)"
-              className="stroke-energy transition-[stroke-dashoffset] duration-500 ease-ui"
-            />
-          ) : null}
+        <svg viewBox="0 0 208 208" aria-hidden>
+          <circle className="ring-track" cx="104" cy="104" r={RING_R} />
+          {share > 0 ? arc("ring-fill", share) : null}
+          {over > 0 ? arc("ring-over", over) : null}
         </svg>
-        <div className="absolute inset-0 grid place-content-center px-8 text-center">
-          <p className="text-[3.25rem] leading-none font-semibold tracking-[-0.04em] tabular">
-            {n(Math.abs(remaining))}
-          </p>
-          <p className="mt-1.5 text-[0.9375rem] leading-snug text-muted">
-            {remaining < 0 ? t.today.over : t.today.left}
-          </p>
+        <div className="ring-center">
+          <p className="hero-number tabular">{n(eaten)}</p>
+          <p className="hero-label tabular">{t.today.ofGoal(n(goal))}</p>
         </div>
       </div>
+      <p className="progress-legend tabular">
+        {eaten > goal ? t.today.overLine(n(eaten - goal)) : t.today.leftLine(n(goal - eaten))}
+      </p>
     </div>
   );
 }
 
-const MACRO_FILL = { protein: "bg-protein", carbs: "bg-carbs", fat: "bg-fat" } as const;
+const MACROS = ["protein", "carbs", "fat"] as const;
 
-/** Macros: one bar split by share of energy (4 kcal per g of protein and carbs, 9 per g of fat), with a legend that carries the grams. */
-export function MacroCard({ totals }: { totals: Totals }) {
+/** Macros against targets, so the grams have a reference. Each meter is labelled; colour is never the only cue. */
+export function MacroCard({ totals, goal }: { totals: Totals; goal: number }) {
   const { t } = useI18n();
-  const parts = [
-    { key: "protein", label: t.today.protein, grams: totals.protein, kcal: totals.protein * 4 },
-    { key: "carbs", label: t.today.carbs, grams: totals.carbs, kcal: totals.carbs * 4 },
-    { key: "fat", label: t.today.fat, grams: totals.fat, kcal: totals.fat * 9 },
-  ] as const;
-  const sum = parts.reduce((a, p) => a + p.kcal, 0);
-  const pct = (kcal: number) => Math.round((kcal / sum) * 100);
+  const targets = macroTargets(goal);
   return (
-    <div className="mt-3 rounded-card bg-surface px-4 pt-5 pb-1">
-      <div aria-hidden className="flex h-2.5 gap-0.5 overflow-hidden rounded-full empty:bg-sunk-2">
-        {sum > 0
-          ? parts
-              .filter((p) => p.kcal > 0)
-              .map((p) => (
-                <span
-                  key={p.key}
-                  title={`${p.label}: ${p.grams} g, ${pct(p.kcal)}%`}
-                  className={`min-w-1 ${MACRO_FILL[p.key]}`}
-                  style={{ flexGrow: p.kcal }}
-                />
-              ))
-          : null}
-      </div>
-      <dl className="mt-1 flex justify-between gap-2">
-        {parts.map((p) => (
-          <div key={p.key} className="px-1 py-3">
-            <dt className="text-[0.8125rem] font-medium whitespace-nowrap text-muted">
-              <span aria-hidden className={`mr-1.5 inline-block size-2.5 rounded-[3px] ${MACRO_FILL[p.key]}`} />
-              {p.label}
-            </dt>
-            <dd className="mt-0.5 text-lg font-semibold tabular">
-              {p.grams} g{sum > 0 ? <span className="sr-only">, {pct(p.kcal)}%</span> : null}
+    <div className="card macro-card">
+      <dl className="macros">
+        {MACROS.map((key) => (
+          <div key={key} className={`seg-${key}`} style={{ "--fill": `${Math.min(100, (totals[key] / targets[key]) * 100)}%` } as CSSProperties}>
+            <dt>{t.today[key]}</dt>
+            <dd className="tabular" aria-label={t.today.macroOf(totals[key], targets[key])}>
+              {totals[key]} <span>/ {targets[key]} g</span>
             </dd>
           </div>
         ))}
@@ -97,16 +68,15 @@ export function MacroCard({ totals }: { totals: Totals }) {
   );
 }
 
+/** Compact macro line for the review bar. */
 export function MacroLine({ totals }: { totals: Totals }) {
   const { t } = useI18n();
   return (
-    <p
-      aria-label={t.scan.macros(totals.protein, totals.carbs, totals.fat)}
-      className="mt-1.5 flex gap-3 text-sm text-muted tabular"
-    >
-      {(["protein", "carbs", "fat"] as const).map((key) => (
+    <p className="macro-line small muted tabular">
+      <span className="sr-only">{t.scan.macros(totals.protein, totals.carbs, totals.fat)}</span>
+      {MACROS.map((key) => (
         <span key={key} aria-hidden>
-          <span className={`mr-1 inline-block size-2 rounded-[3px] ${MACRO_FILL[key]}`} />
+          <span className={`swatch seg-${key}`} />
           {t.today[key][0]} {totals[key]} g
         </span>
       ))}
@@ -114,107 +84,105 @@ export function MacroLine({ totals }: { totals: Totals }) {
   );
 }
 
-/** Last 7 days against the goal. Tapping a day shows its value in the readout, which stands in for a hover tooltip on touch. */
-export function WeekSection({ meals, goal }: { meals: Meal[]; goal: number }) {
+const PLOT = 120; // px of bar height at the top of the scale
+
+/** Last 7 days. The target is a band (goal ±10%), not a ceiling. Every bar links to its day. */
+export function WeekSection({ meals, goal, viewed }: { meals: Meal[]; goal: number; viewed: string }) {
   const { locale, t, n } = useI18n();
-  const [selectedIndex, setSelectedIndex] = useState(6);
-  const d = t.today;
   const today = new Date();
   const days = Array.from({ length: 7 }, (_, i) => {
     const date = new Date(today.getFullYear(), today.getMonth(), today.getDate() - (6 - i));
-    const dayMeals = meals.filter((m) => isSameLocalDay(m.loggedAt, date));
-    return { date, logged: dayMeals.length > 0, kcal: sumMeals(dayMeals).kcal };
+    const onDay = meals.filter((m) => isSameLocalDay(m.loggedAt, date));
+    return { date, key: dayKey(date), logged: onDay.length > 0, kcal: sumMeals(onDay).kcal };
   });
-  const logged = days.filter((day) => day.logged);
-  const heading = (
-    <h2 id="week-heading" className="t-section">
-      {d.weekHeading}
-    </h2>
-  );
-  if (!logged.length) {
+  const heading = <h2 id="week-h" className="t-section">{t.today.weekHeading}</h2>;
+  if (!days.some((day) => day.logged))
     return (
-      <section aria-labelledby="week-heading" className="mt-10">
+      <section className="section" aria-labelledby="week-h">
         {heading}
-        <div className="mt-4 rounded-card bg-surface px-5 py-8 text-center text-sm text-muted">
-          {d.weekEmpty}
-        </div>
+        <div className="card empty"><p className="small muted">{t.today.weekEmpty}</p></div>
       </section>
     );
-  }
 
-  const top = Math.max(goal * 1.15, ...days.map((day) => day.kcal));
-  const long = (date: Date) =>
-    date.toLocaleDateString(locale, { weekday: "long", day: "numeric", month: "long" });
-  const selected = days[selectedIndex];
-  const average = Math.round(logged.reduce((a, day) => a + day.kcal, 0) / logged.length);
-  const within = logged.filter((day) => day.kcal <= goal).length;
+  const lo = Math.round(goal * 0.9);
+  const hi = Math.round(goal * 1.1);
+  const top = Math.max(hi * 1.05, ...days.map((day) => day.kcal));
+  // Today is still filling up, so the stats only count days that are over.
+  const full = days.slice(0, 6).filter((day) => day.logged);
+  const average = full.length ? Math.round(full.reduce((a, day) => a + day.kcal, 0) / full.length) : 0;
+  const onTarget = full.filter((day) => day.kcal >= lo && day.kcal <= hi).length;
 
   return (
-    <section aria-labelledby="week-heading" className="mt-10">
+    <section className="section" aria-labelledby="week-h">
       {heading}
-      <div className="mt-4 rounded-card bg-surface px-4 pt-5 pb-4">
-        <div className="flex items-start justify-between gap-3">
-          <p aria-live="polite" className="flex flex-col gap-0.5">
-            <strong className="text-[1.375rem] font-semibold tracking-[-0.02em] tabular">
-              {selected.logged ? `${n(selected.kcal)} kcal` : d.noMeals}
-            </strong>
-            <span className="text-sm text-muted">{long(selected.date)}</span>
-          </p>
-          <p className="inline-flex items-center gap-1.5 pt-1.5 text-[0.8125rem] whitespace-nowrap text-muted tabular">
-            <span aria-hidden className="w-4.5 border-t border-dashed border-faint" />
-            {d.goal(n(goal))}
-          </p>
-        </div>
-
-        <div className="relative mt-4 flex gap-1">
-          {/* The plot is 120px tall; the goal line is placed as a share of that height. */}
-          <div
-            aria-hidden
-            className="pointer-events-none absolute inset-x-0 border-t border-dashed border-faint"
-            style={{ top: 120 - (goal / top) * 120 }}
-          />
+      <div className="card week-card">
+        <p className="goal-key tabular"><span aria-hidden />{t.today.weekTarget(n(lo), n(hi))}</p>
+        <div className="week-chart">
+          <div className="band" aria-hidden style={{ bottom: 28 + (lo / top) * PLOT, height: ((hi - lo) / top) * PLOT }} />
           {days.map((day, i) => {
-            const label = day.logged ? d.weekDay(long(day.date), n(day.kcal)) : d.weekNoMeals(long(day.date));
-            const pressed = i === selectedIndex;
+            const label = day.logged ? t.today.weekDayLink(longDate(day.date, locale), n(day.kcal)) : t.today.weekNoMealsLink(longDate(day.date, locale));
             return (
-              <button
-                key={i}
-                type="button"
-                aria-pressed={pressed}
-                aria-label={label}
-                title={label}
-                onClick={() => setSelectedIndex(i)}
-                className="group flex min-w-0 flex-1 flex-col items-center gap-1.5 rounded-[10px]"
-              >
-                <span className="flex h-30 w-full items-end justify-center">
+              <a key={day.key} className="col" href={i === 6 ? "#today" : `#day-${day.key}`} aria-current={day.key === viewed ? "date" : undefined} aria-label={label} title={label}>
+                <span className="col-plot">
                   {day.logged ? (
-                    <span
-                      className="w-[62%] max-w-7 rounded-t bg-energy-soft transition-[height,background-color] duration-300 ease-ui group-hover:bg-energy group-aria-pressed:bg-energy"
-                      style={{ height: `${Math.max(4, (day.kcal / top) * 100)}%` }}
-                    />
+                    <>
+                      <span className="col-value tabular">{n(day.kcal)}</span>
+                      <span className="col-bar" style={{ height: Math.max(4, (day.kcal / top) * PLOT) }} />
+                    </>
                   ) : (
-                    <span className="h-1 w-[62%] max-w-7 rounded-xs bg-sunk-2 group-aria-pressed:bg-faint" />
+                    <span className="col-bar is-empty" />
                   )}
                 </span>
-                <span className="min-h-5.5 text-[0.78rem] font-medium whitespace-nowrap text-muted group-aria-pressed:font-semibold group-aria-pressed:text-ink">
-                  {i === 6 ? d.heading : day.date.toLocaleDateString(locale, { weekday: "short" })}
-                </span>
-              </button>
+                <span className="col-day">{i === 6 ? t.today.heading : day.date.toLocaleDateString(locale, { weekday: "short" })}</span>
+              </a>
             );
           })}
         </div>
-
-        <dl className="mt-3 grid grid-cols-2 border-t border-line pt-3">
-          <div>
-            <dt className="text-[0.8125rem] font-medium text-muted">{d.weekAvg}</dt>
-            <dd className="mt-0.5 text-lg font-semibold tabular">{n(average)} kcal</dd>
-          </div>
-          <div>
-            <dt className="text-[0.8125rem] font-medium text-muted">{d.weekWithin}</dt>
-            <dd className="mt-0.5 text-lg font-semibold tabular">{d.weekOf(within, logged.length)}</dd>
-          </div>
-        </dl>
+        {full.length ? (
+          <dl className="week-stats">
+            <div><dt>{t.today.weekAvgFull}</dt><dd className="tabular">{n(average)} kcal</dd></div>
+            <div><dt>{t.today.weekOnTarget}</dt><dd className="tabular">{t.today.weekOf(onTarget, full.length)}</dd></div>
+          </dl>
+        ) : (
+          <p className="week-soon small muted">{t.today.weekSoon}</p>
+        )}
       </div>
     </section>
+  );
+}
+
+export function MealThumb({ src }: { src: string | null | undefined }) {
+  return src?.startsWith("data:image/") ? (
+    // eslint-disable-next-line @next/next/no-img-element -- local data URL, nothing to optimise
+    <img className="thumb" src={src} alt="" />
+  ) : (
+    <div className="thumb thumb-empty" aria-hidden><Icon name="cutlery" /></div>
+  );
+}
+
+export const mealNames = (meal: Meal) => meal.items.map((i) => i.name).join(", ");
+
+/** "Log again" list: the whole row is one button. */
+export function RecentList({ meals, onLog }: { meals: Meal[]; onLog: (meal: Meal) => void }) {
+  const { t, n } = useI18n();
+  return (
+    <ul className="list">
+      {meals.map((meal) => {
+        const names = mealNames(meal);
+        const kcal = n(sumItems(meal.items).kcal);
+        return (
+          <li key={meal.id} className="card meal">
+            <button type="button" className="meal-open" onClick={() => onLog(meal)} aria-label={t.today.againItem(names, kcal)}>
+              <MealThumb src={meal.thumbnail} />
+              <span className="meal-body">
+                <span className="meal-name">{names}</span>
+                <span className="small muted tabular">{kcal} kcal</span>
+              </span>
+              <span className="add" aria-hidden><Icon name="plus" width={2.5} /></span>
+            </button>
+          </li>
+        );
+      })}
+    </ul>
   );
 }
