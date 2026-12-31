@@ -471,7 +471,7 @@ function todayView() {
   const settingsLink = `<a class="icon-btn" href="#settings" aria-label="${esc(d.settings)}" title="${esc(d.settings)}">${ICONS.settings}</a>`;
 
   const body = firstRun
-    ? `<section class="card welcome" aria-labelledby="welcome-h"><svg class="mark" viewBox="0 0 100 100" aria-hidden="true"><path d="M73.75 30.07A31 31 0 1 0 73.75 69.93" fill="none" stroke="currentColor" stroke-width="20"/><circle cx="81" cy="50" r="9" fill="var(--energy)"/></svg>
+    ? `<div class="hero" aria-hidden="true" style="--hero:url(welcome.jpg)"></div><section class="card welcome" aria-labelledby="welcome-h"><svg class="mark" viewBox="0 0 100 100" aria-hidden="true"><path d="M73.75 30.07A31 31 0 1 0 73.75 69.93" fill="none" stroke="currentColor" stroke-width="20"/><circle cx="81" cy="50" r="9" fill="var(--energy)"/></svg>
         <p class="tagline">Caloric · ${esc(t().meta.tagline)}</p>
         <h2 id="welcome-h" class="t-page">${esc(d.welcomeTitle)}</h2>
         <p>${esc(d.welcomeBody)}</p>

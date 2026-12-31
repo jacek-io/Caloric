@@ -1,5 +1,6 @@
 "use client";
 
+import type { CSSProperties } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useSyncExternalStore } from "react";
@@ -136,6 +137,7 @@ export function Today() {
 
         {firstRun ? (
           <>
+            <div className="hero" aria-hidden style={{ "--hero": "url(/welcome.jpg)" } as CSSProperties} />
             <section className="card welcome" aria-labelledby="welcome-h">
               <svg className="mark" viewBox="0 0 100 100" aria-hidden="true">
                 <path d="M73.75 30.07A31 31 0 1 0 73.75 69.93" fill="none" stroke="currentColor" strokeWidth="20" />

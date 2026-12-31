@@ -156,6 +156,20 @@ main { flex: 1; }
 .top .icon-btn:hover { background: var(--surface); }
 .date { font-size: 0.875rem; font-weight: 500; color: var(--ink-2); }
 .welcome { margin-top: 12px; padding: 32px 24px; border-radius: var(--r-big); }
+/* First run: a photo runs full-bleed behind the header and fades into the page; the card overlaps its lower part. */
+.hero, .hero + .welcome { --hero-drop: clamp(96px, calc(60vh - 240px), 268px); }
+.hero {
+  position: absolute; z-index: -1; top: 0; left: 50%; transform: translateX(-50%);
+  width: min(100%, 36rem); height: calc(var(--hero-drop) + 160px);
+  background:
+    linear-gradient(to bottom, rgb(0 0 0 / 0.5), transparent 104px),
+    linear-gradient(to top, var(--bg), transparent 42%),
+    var(--hero) center 30% / cover no-repeat;
+}
+.hero + .welcome { margin-top: var(--hero-drop); background: var(--bg); }
+/* Header sits on the photo: white on the dark scrim above */
+.shell:has(.hero) .top .date, .shell:has(.hero) .top .icon-btn { color: #fff; }
+.shell:has(.hero) .top .icon-btn:hover { background: rgb(0 0 0 / 0.35); }
 .welcome > svg { width: 40px; height: 40px; color: var(--ink-3); }
 .welcome > svg.mark { width: 48px; height: 48px; color: var(--ink); }
 .welcome .tagline { font-size: 0.875rem; font-weight: 600; color: var(--ink-2); }
