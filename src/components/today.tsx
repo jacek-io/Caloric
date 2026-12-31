@@ -4,12 +4,12 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useSyncExternalStore } from "react";
 import { say } from "@/lib/announce";
-import { dayFromHash, dayKey, longDate, parseDay, recentMeals, stampFor } from "@/lib/days";
+import { dayFromHash, dayKey, longDate, parseDay, recentMeals, slotAt, slotOf, stampFor } from "@/lib/days";
 import { isSameLocalDay, sumItems, sumMeals } from "@/lib/nutrition";
 import { forReview, getSession, resetScan, setSession, useSession } from "@/lib/session";
 import { addMeal, removeMeal, useStore } from "@/lib/store";
-import type { Meal } from "@/lib/types";
-import { CalorieRing, MacroCard, MealThumb, RecentList, WeekSection, mealNames } from "./figures";
+import { SLOTS, type Meal } from "@/lib/types";
+import { CalorieRing, DayStrip, MacroCard, MealThumb, RecentList, WeekSection, mealNames } from "./figures";
 import { useI18n } from "./i18n";
 import { Icon } from "./icons";
 
@@ -73,6 +73,7 @@ export function Today() {
       id: crypto.randomUUID(),
       loggedAt: stampFor(day),
       thumbnail: source.thumbnail,
+      slot: day ? slotOf(source) : slotAt(new Date()),
       items: source.items.map((i) => ({ ...i, id: crypto.randomUUID() })),
     };
     if (!addMeal(meal)) return;
@@ -92,6 +93,7 @@ export function Today() {
     setSession({
       undo: null,
       editing: meal.id,
+      slot: slotOf(meal),
       scanDay: day,
       items: meal.items.map((i) => forReview(i, true)),
       phase: { name: "review", photo: null, source: "edit" },
@@ -125,6 +127,7 @@ export function Today() {
           <Icon name="settings" />
         </Link>
       </header>
+      {firstRun ? null : <DayStrip meals={store.meals} viewed={day ?? todayKey} />}
 
       <main id="main" className="today-main">
         <h1 ref={headingRef} tabIndex={-1} className={day ? "t-page" : "sr-only"} style={day ? { marginBottom: 16 } : undefined}>
@@ -138,7 +141,7 @@ export function Today() {
               <h2 id="welcome-h" className="t-page">{t.today.welcomeTitle}</h2>
               <p>{t.today.welcomeBody}</p>
               <p className="small">
-                {t.today.welcomeGoal(n(store.goal))} <Link href={path("/settings")}>{t.today.welcomeGoalLink}</Link>
+                {t.today.welcomeGoal(n(store.goal))} <Link href={path("/goal")}>{t.today.welcomeCalc}</Link>
               </p>
             </section>
             {pendingCard}
@@ -161,27 +164,39 @@ export function Today() {
                 </p>
               ) : null}
               {meals.length ? (
-                <ul className="list">
-                  {meals.map((meal) => {
-                    const time = new Date(meal.loggedAt).toLocaleTimeString(locale, { hour: "numeric", minute: "2-digit" });
-                    const names = mealNames(meal);
-                    return (
-                      <li key={meal.id} className="card meal">
-                        <button type="button" className="meal-open" onClick={() => edit(meal)} aria-label={t.today.editMeal(time, names)}>
-                          <MealThumb src={meal.thumbnail} />
-                          <span className="meal-body">
-                            <span className="small muted" style={{ display: "block" }}>{time}</span>
-                            <span className="meal-name">{names}</span>
-                            <span className="small muted tabular">{n(sumItems(meal.items).kcal)} kcal</span>
-                          </span>
-                        </button>
-                        <button type="button" className="icon-btn" onClick={() => remove(meal)} aria-label={t.today.removeMeal(time, names)}>
-                          <Icon name="close" />
-                        </button>
-                      </li>
-                    );
-                  })}
-                </ul>
+                // Grouped by meal of the day, each with its own subtotal; empty slots are not shown.
+                SLOTS.map((slot) => {
+                  const inSlot = meals.filter((m) => slotOf(m) === slot);
+                  if (!inSlot.length) return null;
+                  return (
+                    <div key={slot}>
+                      <h3 className="slot-head">
+                        <span>{t.today.slots[slot]}</span>
+                        <span className="small muted tabular">{n(sumMeals(inSlot).kcal)} kcal</span>
+                      </h3>
+                      <ul className="list">
+                        {inSlot.map((meal) => {
+                          const time = new Date(meal.loggedAt).toLocaleTimeString(locale, { hour: "numeric", minute: "2-digit" });
+                          const names = mealNames(meal);
+                          return (
+                            <li key={meal.id} className="card meal">
+                              <button type="button" className="meal-open" onClick={() => edit(meal)} aria-label={t.today.editMeal(time, names)}>
+                                <MealThumb src={meal.thumbnail} />
+                                <span className="meal-body">
+                                  <span className="meal-name">{names}</span>
+                                  <span className="small muted tabular">{n(sumItems(meal.items).kcal)} kcal</span>
+                                </span>
+                              </button>
+                              <button type="button" className="icon-btn" onClick={() => remove(meal)} aria-label={t.today.removeMeal(time, names)}>
+                                <Icon name="close" />
+                              </button>
+                            </li>
+                          );
+                        })}
+                      </ul>
+                    </div>
+                  );
+                })
               ) : (
                 <div className="card empty">
                   <p><strong>{day ? t.today.emptyDay : t.today.emptyTitle}</strong></p>

@@ -64,7 +64,7 @@ export function Settings() {
 }
 
 function GoalEditor({ goal }: { goal: number }) {
-  const { t, n } = useI18n();
+  const { t, n, path } = useI18n();
   const [value, setValue] = useState(String(goal));
   const [error, setError] = useState<string | null>(null);
   const targets = macroTargets(goal);
@@ -107,6 +107,7 @@ function GoalEditor({ goal }: { goal: number }) {
         <p id="goal-msg" className={`form-msg ${error ? "is-error" : ""}`}>{error ?? ""}</p>
         <p id="goal-note" className="small muted tabular">{t.settings.macroNote(targets.protein, targets.carbs, targets.fat)}</p>
       </form>
+      <Link className="text-link" href={path("/goal")} style={{ marginTop: 8 }}>{t.settings.calcLink}</Link>
     </section>
   );
 }

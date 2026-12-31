@@ -1,6 +1,6 @@
 import { isSameLocalDay } from "./nutrition";
 import type { Locale } from "./i18n";
-import type { Meal } from "./types";
+import { SLOTS, type Meal, type Slot } from "./types";
 
 /** Days are addressed as local "YYYY-MM-DD" keys. `null` always means today. */
 export const dayKey = (date: Date): string =>
@@ -27,6 +27,14 @@ export function dayFromHash(hash: string, todayKey: string): string | null {
   const key = /^#day-(\d{4}-\d{2}-\d{2})$/.exec(hash)?.[1];
   return key && key < todayKey && dayKey(parseDay(key)) === key ? key : null;
 }
+
+/** Which meal of the day: what the person chose, else a guess from the clock. Snacks can only be chosen. */
+export function slotAt(date: Date): Slot {
+  const h = date.getHours();
+  return h >= 4 && h < 11 ? "breakfast" : h >= 11 && h < 16 ? "lunch" : h >= 16 && h < 22 ? "dinner" : "snack";
+}
+export const slotOf = (meal: Meal): Slot =>
+  meal.slot && (SLOTS as readonly string[]).includes(meal.slot) ? meal.slot : slotAt(new Date(meal.loggedAt));
 
 /** Macro targets follow the goal: 20% of energy from protein, 50% carbs, 30% fat (4, 4 and 9 kcal per g). */
 export const macroTargets = (goal: number) => ({

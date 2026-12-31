@@ -151,6 +151,29 @@ export function WeekSection({ meals, goal, viewed }: { meals: Meal[]; goal: numb
   );
 }
 
+/** Day switcher at the top: the last 7 days, with a dot on days that have meals. */
+export function DayStrip({ meals, viewed }: { meals: Meal[]; viewed: string }) {
+  const { locale, t, n } = useI18n();
+  const today = new Date();
+  return (
+    <nav className="strip" aria-label={t.today.stripLabel}>
+      {Array.from({ length: 7 }, (_, i) => {
+        const date = new Date(today.getFullYear(), today.getMonth(), today.getDate() - (6 - i));
+        const key = dayKey(date);
+        const onDay = meals.filter((m) => isSameLocalDay(m.loggedAt, date));
+        const label = onDay.length ? t.today.weekDayLink(longDate(date, locale), n(sumMeals(onDay).kcal)) : t.today.weekNoMealsLink(longDate(date, locale));
+        return (
+          <a key={key} className="strip-day" href={i === 6 ? "#today" : `#day-${key}`} aria-current={key === viewed ? "date" : undefined} aria-label={label}>
+            <span className="strip-wd">{date.toLocaleDateString(locale, { weekday: "short" })}</span>
+            <span className="strip-num tabular">{date.getDate()}</span>
+            <span className={`strip-dot ${onDay.length ? "is-on" : ""}`} />
+          </a>
+        );
+      })}
+    </nav>
+  );
+}
+
 export function MealThumb({ src }: { src: string | null | undefined }) {
   return src?.startsWith("data:image/") ? (
     // eslint-disable-next-line @next/next/no-img-element -- local data URL, nothing to optimise

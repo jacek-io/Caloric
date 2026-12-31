@@ -2,7 +2,7 @@
 
 import { useSyncExternalStore } from "react";
 import { clampGrams } from "./nutrition";
-import type { FoodItem, Meal } from "./types";
+import { SLOTS, type FoodItem, type Meal, type Slot } from "./types";
 
 /** Local-only persistence. Swap this module for a synced backend later; the UI only uses these exports. */
 const KEY = "calorie-scan:v1";
@@ -39,7 +39,8 @@ function sanitize(raw: unknown): State {
       }];
     });
     if (!items.length) return [];
-    return [{ id: meal.id, loggedAt: meal.loggedAt, thumbnail: typeof meal.thumbnail === "string" ? meal.thumbnail : null, items }];
+    const slot = (SLOTS as readonly string[]).includes(meal.slot) ? { slot: meal.slot as Slot } : {};
+    return [{ id: meal.id, loggedAt: meal.loggedAt, thumbnail: typeof meal.thumbnail === "string" ? meal.thumbnail : null, items, ...slot }];
   });
   return { goal: Math.round(within(source.goal, GOAL_MIN, GOAL_MAX, DEFAULT.goal)), meals };
 }
@@ -102,9 +103,9 @@ export function removeMeal(id: string): boolean {
   return write({ ...s, meals: s.meals.filter((m) => m.id !== id) });
 }
 
-export function updateMealItems(id: string, items: FoodItem[]): boolean {
+export function updateMeal(id: string, items: FoodItem[], slot: Slot): boolean {
   const s = read();
-  return write({ ...s, meals: s.meals.map((m) => (m.id === id ? { ...m, items } : m)) });
+  return write({ ...s, meals: s.meals.map((m) => (m.id === id ? { ...m, items, slot } : m)) });
 }
 
 export function setGoal(goal: number): boolean {

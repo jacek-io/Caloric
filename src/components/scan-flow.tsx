@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { say } from "@/lib/announce";
-import { longDate, parseDay, recentMeals, stampFor } from "@/lib/days";
+import { longDate, parseDay, recentMeals, slotAt, slotOf, stampFor } from "@/lib/days";
 import { preparePhoto } from "@/lib/image";
 import { GRAMS_MAX, GRAMS_MIN, clampGrams, itemKcal, sumItems } from "@/lib/nutrition";
 import {
@@ -19,8 +19,8 @@ import {
   type Photo,
   type ReviewItem,
 } from "@/lib/session";
-import { addMeal, updateMealItems, useStore } from "@/lib/store";
-import type { FoodItem, Meal } from "@/lib/types";
+import { addMeal, updateMeal, useStore } from "@/lib/store";
+import { SLOTS, type FoodItem, type Meal } from "@/lib/types";
 import { MacroLine, RecentList } from "./figures";
 import { useI18n } from "./i18n";
 import { Icon, Notice } from "./icons";
@@ -35,7 +35,10 @@ export function ScanFlow() {
   const router = useRouter();
   const { locale, t, path } = useI18n();
   const store = useStore();
-  const { phase, items, editing, scanDay, saveError } = useSession();
+  const { phase, items, editing, scanDay, slot, saveError } = useSession();
+  // The slot the meal is saved under: the person's choice, else the clock (lunch for a day filled in later).
+  // Read the clock only when asked: the capture screen is prerendered and must not depend on the time.
+  const currentSlot = () => slot ?? (scanDay ? "lunch" : slotAt(new Date()));
   const headingRef = useRef<HTMLHeadingElement>(null);
   const back = path("/") + (scanDay ? `#day-${scanDay}` : "");
 
@@ -68,6 +71,7 @@ export function ScanFlow() {
       id: crypto.randomUUID(),
       loggedAt: stampFor(scanDay),
       thumbnail: source.thumbnail,
+      slot: scanDay ? slotOf(source) : slotAt(new Date()),
       items: source.items.map((i) => ({ ...i, id: crypto.randomUUID() })),
     };
     if (!addMeal(meal)) return;
@@ -81,11 +85,12 @@ export function ScanFlow() {
       id, name, grams, kcalPer100g, proteinPer100g, carbsPer100g, fatPer100g,
     }));
     const ok = editing
-      ? updateMealItems(editing, clean)
+      ? updateMeal(editing, clean, currentSlot())
       : addMeal({
           id: crypto.randomUUID(),
           loggedAt: stampFor(scanDay),
           thumbnail: phase.name === "review" ? (phase.photo?.thumbnail ?? null) : null,
+          slot: currentSlot(),
           items: clean,
         });
     if (!ok) {
@@ -172,6 +177,16 @@ export function ScanFlow() {
               </>
             ) : null}
             {phase.source === "stub" ? <Notice tone="caution" title={t.scan.stubTitle}>{t.scan.stubBody}</Notice> : null}
+            <div className="slot-pick" role="group" aria-labelledby="slot-h">
+              <p className="label" id="slot-h">{t.scan.slotHeading}</p>
+              <div className="chips wrap">
+                {SLOTS.map((option) => (
+                  <button key={option} type="button" className="chip" aria-pressed={option === currentSlot()} onClick={() => setSession({ slot: option })}>
+                    {t.today.slots[option]}
+                  </button>
+                ))}
+              </div>
+            </div>
             <h2 className="t-section" style={{ marginTop: 32 }}>{t.scan.count(items.length)}</h2>
             {items.length ? (
               <ul className="list">{items.map((item) => <ItemRow key={item.id} item={item} />)}</ul>

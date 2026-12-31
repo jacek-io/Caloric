@@ -2,7 +2,7 @@
 
 import { useSyncExternalStore } from "react";
 import { LOW_CONFIDENCE } from "./nutrition";
-import type { AnalyzeResponse, FoodItem, Meal } from "./types";
+import type { AnalyzeResponse, FoodItem, Meal, Slot } from "./types";
 
 /**
  * The scan in progress. It lives outside the scan screen so an estimate keeps running, and stays
@@ -25,11 +25,13 @@ export type Session = {
   editing: string | null;
   /** The day the meal will be logged on; null is today. */
   scanDay: string | null;
+  /** Meal of the day chosen in review; null until the person picks, then the clock decides. */
+  slot: Slot | null;
   saveError: boolean;
   undo: Undo | null;
 };
 
-const INITIAL: Session = { phase: { name: "capture" }, items: [], editing: null, scanDay: null, saveError: false, undo: null };
+const INITIAL: Session = { phase: { name: "capture" }, items: [], editing: null, scanDay: null, slot: null, saveError: false, undo: null };
 let session = INITIAL;
 let request: AbortController | null = null;
 const listeners = new Set<() => void>();
@@ -63,7 +65,7 @@ export function patchItem(id: string, change: Partial<ReviewItem>) {
 export function resetScan() {
   request?.abort();
   request = null;
-  setSession({ phase: { name: "capture" }, items: [], editing: null, saveError: false });
+  setSession({ phase: { name: "capture" }, items: [], editing: null, slot: null, saveError: false });
 }
 
 /** Sends the photo for an estimate. `onSettled` fires when it lands, wherever the person is by then. */

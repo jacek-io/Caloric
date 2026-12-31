@@ -11,6 +11,9 @@ export type FoodItem = {
   confidence?: number;
 };
 
+export const SLOTS = ["breakfast", "lunch", "dinner", "snack"] as const;
+export type Slot = (typeof SLOTS)[number];
+
 export type Meal = {
   id: string;
   /** ISO timestamp of when the meal was logged. */
@@ -18,6 +21,8 @@ export type Meal = {
   /** Small JPEG data URL, or null when the meal was entered without a photo. */
   thumbnail: string | null;
   items: FoodItem[];
+  /** Meal of the day the person chose. Absent on older meals: then it is guessed from the clock. */
+  slot?: Slot;
 };
 
 export type AnalyzeResponse = {
