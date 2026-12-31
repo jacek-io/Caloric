@@ -285,27 +285,50 @@ function macroCard(totals, goal) {
     }).join("")}</dl></div>`;
 }
 
-/** Days across, macros down: which days landed near each target. Shape carries the state, colour only names the macro. */
-function macroMatrix(days, goal) {
+/**
+ * One small bar chart per macro, on the same seven columns as the calorie chart above it.
+ * The line is the daily target: a bar that stops short is under, one that passes it is over.
+ * Solid bars are days on target, pale bars are off it, and today is an outline because it is still filling up.
+ */
+function macroWeek(days, goal) {
   const d = t().today;
   const targets = macroTargets(goal);
-  const cell = (day, key) => {
-    if (!day.logged) return `<td><span class="cell is-none" aria-hidden="true"></span><span class="sr-only">${esc(d.macroState.none)}</span></td>`;
-    const grams = day.totals[key];
-    const state = macroState(grams, targets[key]);
-    return `<td><span class="cell is-${state}" style="--fill:${Math.min(100, Math.max(8, (grams / targets[key]) * 100))}%" aria-hidden="true"></span><span class="sr-only">${esc(d.matrixCell(grams, targets[key], d.macroState[state]))}</span></td>`;
-  };
+  const PLOT = 52; // px
+  const LINE = 0.6; // the target sits at 60% of the plot, leaving room above it for days that go over
+  const full = days.slice(0, 6).filter((day) => day.logged);
+  const rows = MACROS.map((key) => {
+    const target = targets[key];
+    const onTarget = full.filter((day) => macroState(day.totals[key], target) === "on").length;
+    const summary = full.length ? d.matrixDays(onTarget, full.length) : "";
+    const spoken = days
+      .map((day) => d.matrixDay(longDate(day.date), day.logged ? d.matrixCell(day.totals[key], target, d.macroState[macroState(day.totals[key], target)]) : d.macroState.none))
+      .join(". ");
+    const bars = days
+      .map((day, i) => {
+        if (!day.logged) return `<span class="mcol"><span class="mbar is-none"></span></span>`;
+        const grams = day.totals[key];
+        const height = Math.max(3, Math.min(PLOT, (grams / target) * LINE * PLOT));
+        const kind = i === 6 ? "is-today" : macroState(grams, target) === "on" ? "is-on" : "is-off";
+        return `<span class="mcol"><span class="mbar ${kind}" style="height:${height}px"></span></span>`;
+      })
+      .join("");
+    return `<div class="mrow seg-${key}" role="img" aria-label="${esc(`${d[key]}. ${summary ? `${summary}. ` : ""}${spoken}.`)}">
+      <p class="mrow-head" aria-hidden="true"><span class="mrow-name">${esc(d[key])}</span><span class="small muted tabular">${esc(summary)}</span></p>
+      <div class="mrow-plot" aria-hidden="true" style="height:${PLOT}px">
+        <span class="mrow-line" style="bottom:${LINE * PLOT}px"><span class="tabular">${target} g</span></span>
+        ${bars}
+      </div></div>`;
+  }).join("");
   return `<h3 class="matrix-h">${esc(d.matrixHeading)}</h3>
-    <table class="matrix"><caption class="sr-only">${esc(d.matrixCaption)}</caption>
-      <thead><tr><td></td>${days
-        .map((day) => `<th scope="col"><span aria-hidden="true">${esc(day.date.toLocaleDateString(state.locale, { weekday: "narrow" }))}</span><span class="sr-only">${esc(longDate(day.date))}</span></th>`)
-        .join("")}</tr></thead>
-      <tbody>${MACROS.map((key) => `<tr class="seg-${key}"><th scope="row">${esc(d[key])}</th>${days.map((day) => cell(day, key)).join("")}</tr>`).join("")}</tbody>
-    </table>
+    ${rows}
+    <div class="mrow-days" aria-hidden="true">${days
+      .map((day, i) => `<span ${i === 6 ? 'class="is-today"' : ""}>${esc(i === 6 ? d.heading : day.date.toLocaleDateString(state.locale, { weekday: "short" }))}</span>`)
+      .join("")}</div>
     <ul class="matrix-key small muted" aria-hidden="true">
-      <li><span class="cell is-under" style="--fill:45%"></span>${esc(d.matrixKey.under)}</li>
-      <li><span class="cell is-on" style="--fill:100%"></span>${esc(d.matrixKey.on)}</li>
-      <li><span class="cell is-over" style="--fill:100%"></span>${esc(d.matrixKey.over)}</li>
+      <li><span class="mbar is-on"></span>${esc(d.matrixKey.on)}</li>
+      <li><span class="mbar is-off"></span>${esc(d.matrixKey.off)}</li>
+      <li><span class="mbar is-today"></span>${esc(d.matrixKey.today)}</li>
+      <li><span class="key-line"></span>${esc(d.matrixKey.line)}</li>
     </ul>`;
 }
 
@@ -363,7 +386,7 @@ function weekSection(store) {
       </dl>`
           : `<p class="week-soon small muted">${esc(d.weekSoon)}</p>`
       }
-      ${macroMatrix(days, store.goal)}
+      ${macroWeek(days, store.goal)}
     </div></section>`;
 }
 
