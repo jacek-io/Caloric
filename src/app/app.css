@@ -408,26 +408,15 @@ main { flex: 1; }
   .action-bar { background: Canvas; }
 }
 
-/*
- * Soft look (trial, on when the body has class "soft"): the ring's fade carried to a few other surfaces.
- * Tints stay under a tenth of the accent, so text contrast on them is unchanged in practice.
- */
+/* Charts carry the ring's fade: week bars fade upward, macro meters fade in from the left. Surfaces stay flat. */
 @media not (forced-colors: active) {
-  body.soft {
-    background:
-      radial-gradient(130% 420px at 50% 0, color-mix(in srgb, var(--energy) 9%, var(--bg)), var(--bg)) no-repeat,
-      var(--bg);
-  }
-  .soft .ring-card, .soft .welcome {
-    background: linear-gradient(165deg, color-mix(in srgb, var(--energy) 8%, var(--surface)), var(--surface) 62%);
-  }
-  .soft .col-bar:not(.is-empty) {
+  .col-bar:not(.is-empty) {
     background: linear-gradient(to top, color-mix(in srgb, var(--energy-soft) var(--ring-fade), var(--surface)), var(--energy-soft));
   }
-  .soft .col:hover .col-bar:not(.is-empty), .soft .col[aria-current] .col-bar:not(.is-empty) {
+  .col:hover .col-bar:not(.is-empty), .col[aria-current] .col-bar:not(.is-empty) {
     background: linear-gradient(to top, color-mix(in srgb, var(--energy) var(--ring-fade), var(--surface)), var(--energy));
   }
-  .soft .macros > div::after {
+  .macros > div::after {
     background: linear-gradient(to right, color-mix(in srgb, var(--hue) var(--ring-fade), var(--surface)), var(--hue) var(--fill), var(--sunk-2) var(--fill));
   }
 }
