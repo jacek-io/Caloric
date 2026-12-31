@@ -29,10 +29,35 @@ const hot = window.claude?.hot;
 /* ---------- storage: this browser only; works in memory if storage is blocked ---------- */
 
 let memory = { goal: 2000, meals: [] };
+const within = (value, min, max, fallback) => {
+  const x = Number(value);
+  return Number.isFinite(x) && x >= min && x <= max ? x : fallback;
+};
+/** Saved data is untrusted: another version, another tab or a hand edit may have written it. Keep only what is well formed. */
+function sanitize(raw) {
+  const meals = (Array.isArray(raw?.meals) ? raw.meals : []).flatMap((meal) => {
+    if (!meal || typeof meal.id !== "string" || Number.isNaN(Date.parse(meal.loggedAt))) return [];
+    const items = (Array.isArray(meal.items) ? meal.items : []).flatMap((item) => {
+      if (!item || typeof item.id !== "string" || typeof item.name !== "string" || !item.name.trim()) return [];
+      return [{
+        id: item.id,
+        name: item.name.slice(0, 80),
+        grams: clampGrams(Number(item.grams)),
+        kcalPer100g: within(item.kcalPer100g, 0, 900, 0),
+        proteinPer100g: within(item.proteinPer100g, 0, 100, 0),
+        carbsPer100g: within(item.carbsPer100g, 0, 100, 0),
+        fatPer100g: within(item.fatPer100g, 0, 100, 0),
+      }];
+    });
+    if (!items.length) return [];
+    return [{ id: meal.id, loggedAt: meal.loggedAt, thumbnail: typeof meal.thumbnail === "string" ? meal.thumbnail : null, items }];
+  });
+  return { goal: Math.round(within(raw?.goal, GOAL_MIN, GOAL_MAX, 2000)), meals };
+}
 function readStore() {
   try {
     const raw = localStorage.getItem(STORE_KEY);
-    if (raw) memory = { goal: 2000, meals: [], ...JSON.parse(raw) };
+    if (raw) memory = sanitize(JSON.parse(raw));
   } catch {
     /* keep the in-memory copy */
   }
@@ -44,7 +69,16 @@ function writeStore(next) {
     localStorage.setItem(STORE_KEY, JSON.stringify(next));
     return true;
   } catch {
-    return false;
+    // Storage is full: photos are the bulk of it, so let go of thumbnails older than two weeks and try once more.
+    const cutoff = Date.now() - 14 * 864e5;
+    const lean = { ...next, meals: next.meals.map((m) => (Date.parse(m.loggedAt) < cutoff ? { ...m, thumbnail: null } : m)) };
+    try {
+      localStorage.setItem(STORE_KEY, JSON.stringify(lean));
+      memory = lean;
+      return true;
+    } catch {
+      return false;
+    }
   }
 }
 function pickLocale() {
@@ -115,12 +149,17 @@ const state = {
   addDraft: { name: "", grams: "100", kcal: "" },
   addErrors: {},
   saveError: false,
-  announce: "",
 };
 let analysis = 0; // bumps to drop the result of a superseded estimate
 let abort = null; // stops the in-flight request to Claude
 
 const t = () => dictionaries[state.locale];
+/** Screen-reader announcements go through one region that is never re-rendered; regions inside #app are replaced too often to be read reliably. */
+const live = document.getElementById("live");
+function say(text) {
+  live.textContent = "";
+  requestAnimationFrame(() => (live.textContent = text));
+}
 const n = (value) => new Intl.NumberFormat(state.locale).format(value);
 const uuid = () => crypto.randomUUID();
 
@@ -179,9 +218,8 @@ function macroCard(totals, goal) {
   const targets = macroTargets(goal);
   return `<div class="card macro-card"><dl class="macros">${["protein", "carbs", "fat"]
     .map(
-      (key) => `<div><dt>${esc(d[key])}</dt>
-        <dd class="tabular" aria-label="${esc(d.macroOf(totals[key], targets[key]))}">${totals[key]} <span>/ ${targets[key]} g</span>
-          <span class="meter seg-${key}" aria-hidden="true"><i style="width:${Math.min(100, (totals[key] / targets[key]) * 100)}%"></i></span></dd></div>`,
+      (key) => `<div class="seg-${key}" style="--fill:${Math.min(100, (totals[key] / targets[key]) * 100)}%"><dt>${esc(d[key])}</dt>
+        <dd class="tabular" aria-label="${esc(d.macroOf(totals[key], targets[key]))}">${totals[key]} <span>/ ${targets[key]} g</span></dd></div>`,
     )
     .join("")}</dl></div>`;
 }
@@ -280,7 +318,7 @@ function recentList(meals) {
       const kcal = n(sumItems(meal.items).kcal);
       return `<li class="card meal"><button type="button" class="meal-open" data-action="relog" data-id="${esc(meal.id)}" data-key="relog-${esc(meal.id)}" aria-label="${esc(d.againItem(names, kcal))}">
         ${thumbHTML(meal.thumbnail)}
-        <span class="meal-body"><span class="meal-name" style="display:block">${esc(names)}</span><span class="small muted tabular">${kcal} kcal</span></span>
+        <span class="meal-body"><span class="meal-name">${esc(names)}</span><span class="small muted tabular">${kcal} kcal</span></span>
         <span class="add" aria-hidden="true">${ICONS.plus}</span>
       </button></li>`;
     })
@@ -316,7 +354,7 @@ function todayView() {
           ${thumbHTML(meal.thumbnail)}
           <span class="meal-body">
             <span class="small muted" style="display:block">${esc(time)}</span>
-            <span class="meal-name" style="display:block">${esc(names)}</span>
+            <span class="meal-name">${esc(names)}</span>
             <span class="small muted tabular">${n(sumItems(meal.items).kcal)} kcal</span>
           </span>
         </button>
@@ -325,7 +363,7 @@ function todayView() {
     })
     .join("");
 
-  const toast = `<div aria-live="polite">${
+  const toast = `<div>${
     state.undo
       ? `<p class="toast">${esc(state.undo.type === "logged" ? d.logged : d.removed)}<button type="button" data-action="undo" data-key="undo">${esc(d.undo)}</button></p>`
       : ""
@@ -338,13 +376,13 @@ function todayView() {
         <p>${esc(d.welcomeBody)}</p>
         <p class="small">${esc(d.welcomeGoal(n(store.goal)))} <a href="#settings">${esc(d.welcomeGoalLink)}</a></p>
       </section>
-      <div role="status">${pendingCard()}</div>`
+      ${pendingCard()}`
     : `<section aria-labelledby="budget-h">
         <h2 id="budget-h" class="sr-only">${esc(d.budget)}</h2>
         ${ring(totals.kcal, store.goal)}
         ${macroCard(totals, store.goal)}
       </section>
-      <div role="status">${pendingCard()}</div>
+      ${pendingCard()}
 
       <section class="section" aria-labelledby="meals-h">
         <h2 id="meals-h" class="t-section" tabindex="-1">${esc(d.meals)}</h2>
@@ -375,8 +413,8 @@ function todayView() {
     <main id="main" class="today-main">
       <h1 class="${past ? "t-page" : "sr-only"}" tabindex="-1" ${past ? 'style="margin-bottom:16px"' : ""}>${esc(past ? longDate(date) : d.heading)}</h1>
       ${body}
-    </main>
-    <div class="action-bar"><div><a class="btn btn-primary btn-block" href="#scan">${past ? ICONS.plus : ICONS.camera}${esc(past ? d.addToDay : d.scan)}</a></div></div>`;
+      <div class="action-bar"><div><a class="btn btn-primary btn-block" href="#scan">${past ? ICONS.plus : ICONS.camera}${esc(past ? d.addToDay : d.scan)}</a></div></div>
+    </main>`;
 }
 
 /* ---------- Settings ---------- */
@@ -400,7 +438,7 @@ function settingsView() {
               ${msg?.error ? 'aria-invalid="true"' : ""} aria-describedby="goal-msg goal-note">
             <button type="submit" class="btn btn-secondary" id="goal-save" ${goalDraft === String(store.goal) ? "disabled" : ""}>${esc(d.save)}</button>
           </div>
-          <p id="goal-msg" aria-live="polite" class="form-msg ${msg?.error ? "is-error" : ""}">${esc(msg?.error ?? (msg?.saved ? d.goalSaved : ""))}</p>
+          <p id="goal-msg" class="form-msg ${msg?.error ? "is-error" : ""}">${esc(msg?.error ?? (msg?.saved ? d.goalSaved : ""))}</p>
           <p id="goal-note" class="small muted tabular">${esc(s.macroNote(targets.protein, targets.carbs, targets.fat))}</p>
         </form>
       </section>
@@ -476,7 +514,7 @@ function addForm() {
   const invalid = (key) => (e[key] ? `aria-invalid="true" aria-describedby="add-${key}-err"` : "");
   const err = (key) => (e[key] ? `<p class="error-text" id="add-${key}-err">${esc(e[key])}</p>` : "");
   return `<form class="card" id="add-form" novalidate style="margin-top:16px">
-    <h3 style="font-size:18px;font-weight:600;letter-spacing:-0.01em">${esc(d.addFood)}</h3>
+    <h3 style="font-size:1.125rem;font-weight:600;letter-spacing:-0.01em">${esc(d.addFood)}</h3>
     <div style="margin-top:12px">
       <label class="label" for="add-name">${esc(d.name)}</label>
       <input class="field on-surface" id="add-name" data-add="name" data-key="add-name" autocomplete="off" value="${esc(a.name)}" ${invalid("name")}>
@@ -566,7 +604,7 @@ function scanView() {
           : `<p class="muted" style="margin-top:8px">${esc(p.source === "manual" ? d.emptyManual : d.emptyEstimate)}</p>`
       }
       ${addForm()}
-      <p class="sr-only" aria-live="polite">${esc(state.announce)}</p>`;
+`;
     bar = `<div class="action-bar"><div>
         ${state.saveError ? `<p role="alert" class="error-text" style="margin:0 0 8px">${esc(d.saveError)}</p>` : ""}
         <div class="totals-row"><div id="totals">${totalsHTML()}</div>
@@ -575,18 +613,21 @@ function scanView() {
   }
 
   return `<header><a class="back" href="${dayHash(state.scanDay)}">${ICONS.back}${esc(d.back)}</a></header>
-    <main id="main" class="scan-main"><h1 class="t-page" tabindex="-1">${esc(title)}</h1>${body}</main>${bar}`;
+    <main id="main" class="scan-main"><h1 class="t-page" tabindex="-1">${esc(title)}</h1>${body}${bar}</main>`;
 }
 
 /* ---------- render ---------- */
 
 let lastScreen = "";
+let renderedOn = ""; // the calendar day the screen was last drawn on
 function render({ focus } = {}) {
   const activeKey = document.activeElement?.dataset?.key;
   document.documentElement.lang = state.locale;
   document.getElementById("skip").textContent = t().skip;
   document.title =
-    state.view === "scan" ? `${t().meta.scanTitle} · Calorie Scan` : state.view === "settings" ? `${t().settings.title} · Calorie Scan` : "Calorie Scan";
+    state.view === "scan" ? `${t().meta.scanTitle} · Calorie Scan` : state.view === "settings" ? `${t().settings.title} · Calorie Scan`
+    : state.day ? `${longDate(parseDay(state.day))} · Calorie Scan` : "Calorie Scan";
+  renderedOn = dayKey(new Date());
   app.innerHTML = state.view === "scan" ? scanView() : state.view === "settings" ? settingsView() : todayView();
 
   // Each screen swap moves focus to its heading; within a screen, focus stays on the control that was used.
@@ -610,7 +651,6 @@ function resetScan() {
     addDraft: { name: "", grams: "100", kcal: "" },
     addErrors: {},
     saveError: false,
-    announce: "",
   });
 }
 
@@ -625,9 +665,11 @@ async function analyse(photo) {
     if (run !== analysis) return;
     state.items = result.items.map((i) => forReview({ ...i, id: uuid() }));
     state.phase = { name: "review", photo, source: result.source };
+    if (state.view !== "scan") say(t().today.pendingReady);
   } catch (error) {
     if (run !== analysis || error?.reason === "cancelled") return;
     state.phase = { name: "failed", photo, reason: navigator.onLine ? (error?.reason ?? "generic") : "offline" };
+    if (state.view !== "scan") say(t().today.pendingFailed);
   }
   render();
 }
@@ -660,6 +702,7 @@ const actions = {
     const meal = store.meals.find((m) => m.id === el.dataset.id);
     state.undo = meal ? { type: "removed", meal } : null;
     writeStore({ ...store, meals: store.meals.filter((m) => m.id !== el.dataset.id) });
+    say(t().today.removed);
     render({ focus: '[data-key="undo"]' });
   },
   undo() {
@@ -682,6 +725,7 @@ const actions = {
     const meal = { id: uuid(), loggedAt: stampFor(day), thumbnail: source.thumbnail, items: source.items.map((i) => ({ ...i, id: uuid() })) };
     if (!writeStore({ ...store, meals: [meal, ...store.meals] })) return;
     state.undo = { type: "logged", id: meal.id };
+    say(t().today.logged);
     if (fromScan) {
       resetScan();
       location.hash = dayHash(day);
@@ -741,7 +785,7 @@ const actions = {
   "remove-item"(el) {
     const item = state.items.find((i) => i.id === el.dataset.id);
     state.items = state.items.filter((i) => i !== item);
-    state.announce = t().scan.announceRemoved(item.name);
+    say(t().scan.announceRemoved(item.name));
     render({ focus: '[data-key="add-open"], #add-name' });
   },
   "add-open"() {
@@ -857,12 +901,13 @@ app.addEventListener("submit", (event) => {
     const saved = writeStore({ ...readStore(), goal: value });
     state.goalDraft = null;
     state.goalMsg = saved ? { saved: true } : null;
+    if (saved) say(t().today.goalSaved);
     render({ focus: "#goal" });
   } else if (event.target.id === "add-form") {
     const d = t().scan;
     const name = state.addDraft.name.trim();
     const grams = Number(state.addDraft.grams);
-    const kcal = Number(state.addDraft.kcal);
+    const kcal = Number(state.addDraft.kcal.replace(",", ".")); // Polish keyboards type a decimal comma
     const errors = {};
     if (!name) errors.name = d.errName;
     if (state.addDraft.grams.trim() === "" || !Number.isFinite(grams) || grams < GRAMS_MIN || grams > GRAMS_MAX)
@@ -876,11 +921,26 @@ app.addEventListener("submit", (event) => {
     }
     const item = forReview({ id: uuid(), name, grams: clampGrams(grams), kcalPer100g: kcal, proteinPer100g: 0, carbsPer100g: 0, fatPer100g: 0 }, true);
     state.items.push(item);
-    state.announce = d.announceAdded(name, itemKcal(item));
+    say(d.announceAdded(name, itemKcal(item)));
     state.addOpen = false;
     state.addDraft = { name: "", grams: "100", kcal: "" };
     render({ focus: '[data-key="add-open"]' });
   }
+});
+
+// A fixed bar must not cover the control that has keyboard focus (WCAG 2.4.11).
+app.addEventListener("focusin", (event) => {
+  const bar = app.querySelector(".action-bar > div");
+  if (!bar || bar.contains(event.target)) return;
+  const gap = event.target.getBoundingClientRect().bottom - (bar.getBoundingClientRect().top - 16);
+  if (gap > 0) scrollBy(0, gap);
+});
+// Left open overnight, "today" must move on; and another tab may have logged a meal.
+document.addEventListener("visibilitychange", () => {
+  if (!document.hidden && state.view === "today" && renderedOn !== dayKey(new Date())) render();
+});
+addEventListener("storage", (event) => {
+  if (event.key === STORE_KEY && state.view === "today") render();
 });
 
 /* ---------- routing: #today, #day-YYYY-MM-DD, #scan, #settings ---------- */
