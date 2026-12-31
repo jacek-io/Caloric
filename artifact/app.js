@@ -163,6 +163,7 @@ const state = {
   locale: pickLocale(),
   theme: pickTheme(),
   view: "today", // today | scan | settings | goal
+  resetAsk: false, // Settings: the reset button was pressed and is waiting for a yes or no
   calc: newCalc(),
   slot: null, // meal slot chosen in review; null until the person or the clock picks one
   describeDraft: "",
@@ -572,6 +573,21 @@ function settingsView() {
       </section>`
           : ""
       }
+      <section class="section" aria-labelledby="reset-h">
+        <h2 id="reset-h" class="t-section">${esc(s.resetHeading)}</h2>
+        <p class="small muted">${esc(s.resetNote)}</p>
+        ${
+          state.resetAsk
+            ? `<div class="reset-ask" role="group" aria-labelledby="reset-q">
+          <p id="reset-q" tabindex="-1">${esc(s.resetAsk)}</p>
+          <div class="reset-actions">
+            <button type="button" class="btn btn-primary" data-action="reset-confirm" data-key="reset-confirm">${esc(s.resetConfirm)}</button>
+            <button type="button" class="btn btn-secondary" data-action="reset-cancel" data-key="reset-cancel">${esc(s.resetCancel)}</button>
+          </div>
+        </div>`
+            : `<button type="button" class="btn btn-secondary" style="margin-top:12px" data-action="reset-ask" data-key="reset-ask">${esc(s.resetButton)}</button>`
+        }
+      </section>
     </main>`;
 }
 
@@ -895,6 +911,20 @@ const actions = {
     applyTheme();
     render();
   },
+  "reset-ask"() {
+    state.resetAsk = true;
+    render({ focus: "#reset-q" });
+  },
+  "reset-cancel"() {
+    state.resetAsk = false;
+    render({ focus: '[data-key="reset-ask"]' });
+  },
+  "reset-confirm"() {
+    writeStore({ goal: 2000, meals: [] });
+    Object.assign(state, { resetAsk: false, undo: null, editing: null, items: [], slot: null, describeDraft: "", day: null, scanDay: null, phase: { name: "capture" } });
+    say(t().settings.resetDone);
+    location.hash = "#today";
+  },
   "demo-add"() {
     const store = readStore();
     writeStore({ ...store, meals: [...demoMeals(new Date(), state.locale, "demo/"), ...store.meals.filter((m) => !isDemoMeal(m))] });
@@ -1214,6 +1244,7 @@ addEventListener("storage", (event) => {
 
 function route() {
   const hash = location.hash.slice(1);
+  state.resetAsk = false; // an unanswered reset question does not survive leaving Settings
   const was = state.view;
   if (hash === "scan") {
     state.view = "scan";

@@ -1,12 +1,14 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { say } from "@/lib/announce";
 import { macroTargets } from "@/lib/days";
 import { LOCALE_COOKIE, localeNames, locales } from "@/lib/i18n";
 import { isDemoMeal } from "@/lib/demo";
-import { GOAL_MAX, GOAL_MIN, removeDemoMeals, setGoal, useStore } from "@/lib/store";
+import { resetScan } from "@/lib/session";
+import { GOAL_MAX, GOAL_MIN, removeDemoMeals, resetAll, setGoal, useStore } from "@/lib/store";
 import { setTheme, themes, useTheme } from "@/lib/theme";
 import { useI18n } from "./i18n";
 import { Icon } from "./icons";
@@ -79,8 +81,62 @@ export function Settings() {
             </button>
           </section>
         ) : null}
+
+        <ResetSection />
       </main>
     </>
+  );
+}
+
+/** Two steps, because it deletes everything: the first button only asks. */
+function ResetSection() {
+  const { t, path } = useI18n();
+  const router = useRouter();
+  const [asking, setAsking] = useState(false);
+  const askRef = useRef<HTMLParagraphElement>(null);
+  const buttonRef = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (asking) askRef.current?.focus();
+  }, [asking]);
+
+  return (
+    <section className="section" aria-labelledby="reset-h">
+      <h2 id="reset-h" className="t-section">{t.settings.resetHeading}</h2>
+      <p className="small muted">{t.settings.resetNote}</p>
+      {asking ? (
+        <div className="reset-ask" role="group" aria-labelledby="reset-q">
+          <p id="reset-q" ref={askRef} tabIndex={-1}>{t.settings.resetAsk}</p>
+          <div className="reset-actions">
+            <button
+              type="button"
+              className="btn btn-primary"
+              onClick={() => {
+                if (!resetAll()) return;
+                resetScan();
+                say(t.settings.resetDone);
+                router.push(path("/"));
+              }}
+            >
+              {t.settings.resetConfirm}
+            </button>
+            <button
+              type="button"
+              className="btn btn-secondary"
+              onClick={() => {
+                setAsking(false);
+                setTimeout(() => buttonRef.current?.focus());
+              }}
+            >
+              {t.settings.resetCancel}
+            </button>
+          </div>
+        </div>
+      ) : (
+        <button type="button" ref={buttonRef} className="btn btn-secondary" style={{ marginTop: 12 }} onClick={() => setAsking(true)}>
+          {t.settings.resetButton}
+        </button>
+      )}
+    </section>
   );
 }
 

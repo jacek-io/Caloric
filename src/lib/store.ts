@@ -119,6 +119,11 @@ export function removeDemoMeals(): boolean {
   return write({ ...s, meals: s.meals.filter((m) => !isDemoMeal(m)) });
 }
 
+/** Back to a first run: no meals, default goal. Language and theme are kept. */
+export function resetAll(): boolean {
+  return write(DEFAULT);
+}
+
 export function setGoal(goal: number): boolean {
   return write({ ...read(), goal });
 }
